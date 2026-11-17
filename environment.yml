@@ -1,0 +1,31 @@
+name: seasonal_crop
+channels: [conda-forge, pytorch, nvidia]
+dependencies:
+  - python=3.10
+  - gdal>=3.9
+  - rasterio=1.4.3
+  - geopandas=1.1.1
+  - pyogrio
+  - shapely>=2.0
+  - pyproj
+  - rioxarray
+  - xarray
+  - dask
+  - zarr<3
+  - scipy
+  - scikit-learn=1.7.2
+  - matplotlib
+  - seaborn
+  - tqdm
+  - pyyaml
+  - pytest
+  - pip
+  - pip:
+      - torch==2.5.1 --index-url https://download.pytorch.org/whl/cu121
+      - pystac-client==0.9.0
+      - stackstac==0.5.1
+      - planetary-computer==1.0.0
+      - tensorboard
+      - mlflow
+      - streamlit
+      # NAS catalogue client (internal): thcom_common (already installed in geoai_clean)

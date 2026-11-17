@@ -1,0 +1,31 @@
+#!/bin/bash
+#BSUB -J basin7_hot_2023
+#BSUB -n 16
+#BSUB -R "span[hosts=1]"
+#BSUB -q g_medium
+#BSUB -gpu "num=1:mode=shared:j_exclusive=yes"
+#BSUB -M 14G
+#BSUB -R "rusage[mem=14G]"
+#BSUB -W 6:00
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/basin7_hot_2023_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/basin7_hot_2023_%J.err
+#BSUB -P R000
+# 7-class whole-basin maps, hot 2023, then its mosaics.
+# Memory 14G: cool 2023 peak 11.7 GB (job 129358) x 13/18 weeks ~ 8.5 GB x 1.5 (hot has 13 weeks).
+# All 6 Experiment A models; 81 tiles of 15 km; 2 processes share the GPU (tile locks, resumable).
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+source $REPO/envs/activate_juno.sh
+export MLFLOW_DISABLE_AGENT_HINT=1 MPLBACKEND=Agg OMP_NUM_THREADS=8 PYTHONFAULTHANDLER=1
+cd $REPO
+nvidia-smi -L
+M="cnn1d cnn1d_lstm cnn2d cnn3d cnn3d_doy random_forest"
+python scripts/12c_predict_basin.py --seasons hot --years 2023 --models $M &
+sleep 60
+python scripts/12c_predict_basin.py --seasons hot --years 2023 --models $M &
+wait
+python scripts/12c_predict_basin.py --seasons hot --years 2023 --models $M --mosaic
+echo "$(date) basin hot_2023 finished"

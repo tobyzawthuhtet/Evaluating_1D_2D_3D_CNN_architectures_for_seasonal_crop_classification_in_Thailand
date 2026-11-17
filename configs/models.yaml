@@ -1,0 +1,61 @@
+# Architectures follow the manuscript Table 2.6 as transcribed in the project brief.
+# (The manuscript PDF itself was not supplied; deviations are documented in the reports.)
+common:
+  n_features: 6
+  patch_size: 8
+
+cnn1d:
+  conv_channels: [16, 32]
+  kernel_size: 3
+  pool: 2
+  dense: [64, 32]
+  dropout: 0.1
+
+cnn1d_lstm:
+  conv_channels: [16, 32]
+  kernel_size: 3
+  pool: 2
+  lstm_hidden: 128
+  dense: [64, 32]
+  dropout: 0.1
+
+cnn2d:
+  conv_channels: [32, 32, 64]
+  kernel_size: 3
+  padding: same
+  dropout: 0.1
+  pool: [2, 2]
+  dense: 64
+
+cnn3d:
+  conv_channels: [32, 32, 64]
+  kernel_size: [3, 3, 3]
+  padding: same
+  dropout: 0.1
+  pool: [1, 2, 2]
+  dense: 64
+
+cnn3d_doy:
+  backbone: cnn3d
+  doy_features: [greenup, peak, senescence]
+  missing_value: -1.0
+  include_missing_mask: true
+  doy_dense: 16
+
+random_forest:
+  n_estimators_grid: [200, 500]
+  max_depth_grid: [null, 20, 40]
+  max_features_grid: [sqrt, 0.3]
+  class_weight: balanced_subsample
+  n_jobs: 16
+
+# Variants for the 3D CNN family (2026-10-13; the flattened dense layer held 94 % of the weights and
+# overfitted). Selected on VALIDATION scores only. Run ids get the suffix _v<name>.
+variants:
+  pool:                       # option 1: spatial average before Dense 64 (time preserved); weights 1.53M -> ~0.18M
+    models:
+      cnn3d: {head: spatial_pool}
+  reg:                        # option 2: Table 2.6 architecture, stronger regularisation
+    models:
+      cnn3d: {dropout: 0.3}
+    training: {weight_decay: 1.0e-3}

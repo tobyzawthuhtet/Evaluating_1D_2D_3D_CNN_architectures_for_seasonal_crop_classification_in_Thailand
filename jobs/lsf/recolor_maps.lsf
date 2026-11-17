@@ -1,0 +1,25 @@
+#!/bin/bash
+#BSUB -J recolor7
+#BSUB -n 1
+#BSUB -q s_medium
+#BSUB -M 1G
+#BSUB -R "rusage[mem=1G]"
+#BSUB -W 1:00
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/recolor7_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/recolor7_%J.err
+#BSUB -P R000
+# 7-class: re-apply the class colours of configs/labels.yaml (user palette 2026-10-26) to the existing maps, no
+# re-prediction (site maps + basin mosaics, then the stage 13 / 17 figures).
+# Memory 1G: measured peak of this job type (recolor7 135679) 641 MB x 1.5.
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+export MPLBACKEND=Agg MLFLOW_DISABLE_AGENT_HINT=1
+cd $REPO
+python scripts/13b_recolor_maps.py
+python scripts/13_map_panels.py
+python scripts/17_early_vs_full_maps.py
+python scripts/17_early_vs_full_maps.py --simple
+echo "$(date) recolour finished"

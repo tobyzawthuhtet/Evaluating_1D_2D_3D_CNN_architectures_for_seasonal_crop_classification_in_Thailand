@@ -1,0 +1,20 @@
+#!/bin/bash
+#BSUB -J split_map7
+#BSUB -n 1
+#BSUB -q s_short
+#BSUB -M 1G
+#BSUB -R "rusage[mem=1G]"
+#BSUB -W 0:30
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/split_map7_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/split_map7_%J.err
+#BSUB -P R000
+# 7-class: spatial split map (5 km blocks train / val / test) on the cached OpenStreetMap basemap (stage 07c).
+# Memory 1G: measured peak of this job (split_map7 156479) 214 MB; 1 GB is the practical minimum.
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+export MPLBACKEND=Agg
+cd $REPO
+python scripts/07c_split_map_figure.py

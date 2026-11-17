@@ -1,0 +1,21 @@
+#!/bin/bash
+#BSUB -J evf_figs7
+#BSUB -n 1
+#BSUB -q s_short
+#BSUB -M 4G
+#BSUB -R "rusage[mem=4G]"
+#BSUB -W 0:30
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/evf_figs7_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/evf_figs7_%J.err
+#BSUB -P R000
+# 7-class: redraw the early- vs full-season comparison figures / report (stage 17 only, from the existing maps).
+# Memory 4G: first stand-alone run (reads 1500x1500 uint8 site maps); right-size after MAX MEM.
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+export MPLBACKEND=Agg MLFLOW_DISABLE_AGENT_HINT=1
+cd $REPO
+python scripts/17_early_vs_full_maps.py
+python scripts/17_early_vs_full_maps.py --simple

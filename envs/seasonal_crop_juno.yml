@@ -1,0 +1,28 @@
+# JUNO build of environment.yml (conda part). torch and the pip-only packages are installed by
+# envs/build_env.lsf. Added vs environment.yml: pyarrow (parquet) and flask (dashboard), both used by the code.
+name: seasonal_crop
+channels: [conda-forge]
+dependencies:
+  - python=3.10
+  - gdal>=3.9
+  - rasterio=1.4.3
+  - geopandas=1.1.1
+  - pyogrio
+  - shapely>=2.0
+  - pyproj
+  - rioxarray
+  - xarray
+  - dask
+  - zarr<3
+  - scipy
+  - scikit-learn=1.7.2
+  - pandas
+  - pyarrow
+  - matplotlib
+  - seaborn
+  - tqdm
+  - pyyaml
+  - pytest
+  - flask
+  - joblib
+  - pip

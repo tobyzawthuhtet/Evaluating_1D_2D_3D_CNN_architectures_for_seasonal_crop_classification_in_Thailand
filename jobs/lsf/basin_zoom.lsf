@@ -1,0 +1,22 @@
+#!/bin/bash
+#BSUB -J zoom_cmp7
+#BSUB -n 1
+#BSUB -q s_download
+#BSUB -M 2G
+#BSUB -R "rusage[mem=2G]"
+#BSUB -W 1:00
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/zoom_cmp7_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/zoom_cmp7_%J.err
+#BSUB -P R000
+# 7-class: whole-basin 2D CNN vs 3D CNN + DoY with a zoom on the Suphanburi site, on Esri World Imagery (stage 13d).
+# s_download: the zoom-15 basemap of the site is downloaded once (internet), then cached.
+# Memory 2G: measured peak of this job (zoom_cmp7 149206, one figure per process) 1.0 GB x 1.5, rounded up.
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+export MPLBACKEND=Agg
+cd $REPO
+python scripts/13d_basin_zoom_2d_3d.py --fetch-basemap --instances cool_2023      # download once + cool figure
+for i in hot_2023 wet_2023; do python scripts/13d_basin_zoom_2d_3d.py --instances $i; done   # one process per figure

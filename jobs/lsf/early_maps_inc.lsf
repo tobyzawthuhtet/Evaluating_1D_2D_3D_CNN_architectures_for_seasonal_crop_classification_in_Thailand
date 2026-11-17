@@ -1,0 +1,34 @@
+#!/bin/bash
+#BSUB -J early_maps_inc7
+#BSUB -n 16
+#BSUB -R "span[hosts=1]"
+#BSUB -q g_medium
+#BSUB -gpu "num=1:mode=shared:j_exclusive=yes"
+#BSUB -M 16G
+#BSUB -R "rusage[mem=16G]"
+#BSUB -W 6:00
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/early_maps_inc7_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/early_maps_inc7_%J.err
+#BSUB -P R000
+# 7-class stride-8: early- vs full-season site maps from the incremental-analysis models (no training). User
+# decision 2026-10-26: 4 sites, all 6 models, crop year 2023 only (configs: early_season.instances). Per season x
+# model: early = optimal (bands, weeks) pair of stage 16, full = all 6 bands, full season -> 36 runs, 144 maps;
+# then the early- vs full-season comparison figures and tables (stage 17).
+# 2 processes share the GPU (an instance x site is claimed with a lock; resumable).
+# Memory 16G: measured peak of this job (early_maps_inc7 121022) 11.4 GB x 1.4. Early rule since 2026-10-27: first week >= 75 % val OA.
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+source $REPO/envs/activate_juno.sh
+export MLFLOW_DISABLE_AGENT_HINT=1 MPLBACKEND=Agg OMP_NUM_THREADS=8 PYTHONFAULTHANDLER=1
+cd $REPO
+nvidia-smi -L
+python scripts/12_predict_regions.py --experiment INC --early-season &
+sleep 60
+python scripts/12_predict_regions.py --experiment INC --early-season &
+wait
+python scripts/17_early_vs_full_maps.py
+python scripts/17_early_vs_full_maps.py --simple
+echo "$(date) early- vs full-season maps finished"

@@ -1,0 +1,23 @@
+#!/bin/bash
+#BSUB -J expE_fig_docx
+#BSUB -n 1
+#BSUB -q s_short
+#BSUB -M 2G
+#BSUB -R "rusage[mem=2G]"
+#BSUB -W 0:30
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/expE_fig_docx_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/expE_fig_docx_%J.err
+#BSUB -P R000
+# Experiment E figure (scripts/18d_expE_figure.py) + rebuild of the Word manuscript (figures downscaled, node docx).
+# Memory 2G: figure scripts < 1 GB; manuscript docx job 168912 peaked at 26 MB.
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+export MPLBACKEND=Agg
+cd $REPO
+python scripts/18d_expE_figure.py
+cd manuscript/build
+python prepare_figures.py
+/users_home/cmcc/zt07026/.nvm/versions/node/v24.15.0/bin/node build_docx.js

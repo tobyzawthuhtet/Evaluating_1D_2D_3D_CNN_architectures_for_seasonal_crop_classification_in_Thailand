@@ -1,0 +1,23 @@
+#!/bin/bash
+#BSUB -J analyse_inc7
+#BSUB -n 1
+#BSUB -q s_short
+#BSUB -M 8G
+#BSUB -R "rusage[mem=8G]"
+#BSUB -W 0:30
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/analyse_inc7_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/analyse_inc7_%J.err
+#BSUB -P R000
+# 7-class stride-8: response surfaces + earliness / band-count analysis on TEST scores (selection on validation).
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+export MLFLOW_DISABLE_AGENT_HINT=1 MPLBACKEND=Agg
+cd $REPO
+python scripts/14_response_surface.py --split auto --metric overall_accuracy
+python scripts/14_response_surface.py --split auto --metric macro_f1
+python scripts/16_earliness_analysis.py --metric overall_accuracy --tol 1 2
+python scripts/16_earliness_analysis.py --metric macro_f1 --tol 1 2
+echo "$(date) analyses finished"

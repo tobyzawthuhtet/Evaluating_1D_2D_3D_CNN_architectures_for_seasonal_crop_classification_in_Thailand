@@ -1,0 +1,21 @@
+#!/bin/bash
+#BSUB -J harm_figs7
+#BSUB -n 1
+#BSUB -q s_download
+#BSUB -M 1G
+#BSUB -R "rusage[mem=1G]"
+#BSUB -W 1:00
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/harm_figs7_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/harm_figs7_%J.err
+#BSUB -P R000
+# 7-class: redraw the label harmonisation figures (in-map legends, OpenStreetMap basemap, current class colours)
+# from the existing rasters. s_download: OSM tiles are downloaded once (internet) and cached in outputs/basin/.
+# Memory 1G: measured peak of this job (harm_figs7 137941) 470 MB x 2 (rounded up to 1 GB).
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+export MPLBACKEND=Agg
+cd $REPO
+python scripts/03b_harmonization_figures.py --fetch-basemap

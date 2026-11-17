@@ -1,0 +1,129 @@
+# Reference-label harmonization configuration.
+
+# ---------------------------------------------------------------------------
+# Field mapping for the OAE vector file (inferred by src/labels/inspect_vectors.py
+# and confirmed manually against the attribute profile).
+# ---------------------------------------------------------------------------
+vector_fields:
+  source_id: act              # unique per record (971,221 unique, 0 duplicates)
+  crop_name: detail_nam       # English crop name
+  crop_group: type_name       # Thai text lost ('?'); kept for provenance only
+  variety: breed_name
+  crop_year_be: year_act      # Thai Buddhist Era crop year (2565 BE = 2022 CE)
+  planting_date: plant_date   # YYYYMMDD
+  harvest_date: produce_da    # YYYYMMDD (expected harvest / production date)
+  area_rai: act_rai_or        # declared area in rai (1 rai = 1600 m2)
+  province: p_name
+  province_code: p_code
+  district_code: a_code
+  subdistrict_code: t_code
+  date_format: "%Y%m%d"
+  buddhist_era_offset: 543
+
+# ---------------------------------------------------------------------------
+# Target class schema (manuscript dictionary). `code` is the value written to
+# label rasters; `index` is the contiguous model output index.
+# ---------------------------------------------------------------------------
+include_unknown_crops: false  # 7-CLASS SISTER PROJECT (2026-10-23): Unknown Crops dropped; ESRI Crops outside parcels -> unlabelled
+classes:   # colours: user-specified palette 2026-10-26 (Corn #F28E2B chosen by the user; Tree = Trees; 2026-10-26 final: Cassava #DEAB42, Sugarcane #00A2FF, Water #1F3A93)
+  - {code: 1,  name: Cassava,       index: 0, color: "#DEAB42"}
+  - {code: 2,  name: Corn,          index: 1, color: "#F28E2B"}
+  - {code: 3,  name: Paddy,         index: 2, color: "#B035AC"}
+  - {code: 4,  name: Sugarcane,     index: 3, color: "#00A2FF"}
+  - {code: 5,  name: Water,         index: 4, color: "#1F3A93"}
+  - {code: 6,  name: Trees,         index: 5, color: "#529B3D"}
+  - {code: 11, name: Built Area,    index: 6, color: "#CC3A32"}
+  - {code: 12, name: Unknown Crops, index: 7, color: "#9a9a9a"}
+nodata_code: 0      # not labelled
+exclude_code: 255   # labelled but excluded (conflict / low confidence / ineligible)
+
+# OAE detail_nam -> target class code. null = drop the record (documented as
+# an exclusion). PROVISIONAL - requires user confirmation, see Phase 1 report.
+vector_class_map:
+  Paddy: 3
+  Sticky Rice: 3          # glutinous lowland rice - same flooded-paddy phenology
+  Upland Rice: 3          # CONFIRMED 2026-10-13 (rainfed; small share)
+  Factory Cassava: 1
+  Cassava: 1
+  Factory Sugarcane: 4
+  Chewing Sugarcane: 4
+  Corn: 2                 # field (feed) maize, ~120-day cycle
+  Corn(Seed): 2
+  Baby Corn: 2            # 7-class: minor corn merged into Corn (was 12 = Unknown Crops)
+  Sweet Corn: 2           # 7-class: merged into Corn
+  Specialty Corn: 2       # 7-class: merged into Corn
+  Corn(Fresh): 2          # 7-class: merged into Corn
+
+# ---------------------------------------------------------------------------
+# Season definitions. Intervals are half-open [start, end): the boundary date
+# belongs to the season that STARTS on it (e.g. Feb 14 is in Hot, not Cool).
+# A season instance is identified by the calendar year in which it ENDS:
+#   cool_2023 = [2022-10-14, 2023-02-14), hot_2023 = [2023-02-14, 2023-05-14),
+#   wet_2023  = [2023-05-14, 2023-10-14)
+# ---------------------------------------------------------------------------
+seasons:
+  cool: {start: "10-14", end: "02-14", crosses_year: true}
+  hot:  {start: "02-14", end: "05-14", crosses_year: false}
+  wet:  {start: "05-14", end: "10-14", crosses_year: false}
+
+# A vector record is a valid label for a season instance only if its crop is
+# actually in the field during that season:
+#   overlap([plant, harvest), season) >= min_overlap_frac * min(season_len, cycle_len)
+season_eligibility:
+  min_overlap_frac: 0.5
+  max_cycle_days: 730       # records with longer plant->harvest spans are flagged invalid
+  min_cycle_days: 20
+
+# ---------------------------------------------------------------------------
+# Merge rules
+# ---------------------------------------------------------------------------
+esri_class_map:            # ESRI code -> target code (null = not used as label)
+  1: 5      # Water -> Water
+  2: 6      # Trees -> Trees
+  7: 11     # Built area -> Built Area
+  5: 12     # Crops -> Unknown Crops (ONLY outside any reference parcel; only if include_unknown_crops)
+  4: null   # Flooded vegetation (often paddy) -> not used
+  8: null   # Bare ground
+  9: null   # Snow/ice
+  10: null  # Clouds
+  11: null  # Rangeland
+# ESRI year selection: the ESRI annual map whose calendar year contains the
+# season mid-point. If unavailable, the nearest year is used AND the mismatch
+# is recorded in provenance (never silently).
+esri_year_rule: season_midpoint
+
+merge:
+  # Vector pixels: rasterized by pixel-centre (all_touched=False).
+  vector_boundary_erosion_px: 1     # pixels within N px of a parcel edge -> confidence 'boundary'
+  exclude_vector_boundary: false    # if true, boundary pixels get exclude_code instead of low confidence
+  # ESRI fill: only outside ANY parcel of the same crop year (any season, any
+  # crop) plus this buffer, so un-surveyed/fallow parcels are never labelled
+  # as background or Unknown Crops.
+  esri_exclusion_buffer_px: 2
+  esri_erosion_px: 1                # erode each ESRI class region (removes mixed edge pixels)
+  # Vector crop pixel where ESRI says these classes -> conflict; excluded.
+  vector_esri_conflict_classes: [1, 7]   # ESRI Water, Built area
+  exclude_vector_esri_conflicts: true
+
+confidence:          # label_confidence raster values (0-100)
+  vector_interior: 100
+  vector_interior_esri_disagree: 80   # ESRI not Crops/Flooded veg but not a hard conflict
+  vector_boundary: 50
+  esri_interior: 70
+  esri_unknown_crops: 50
+
+# label_source raster codes
+source_codes:
+  none: 0
+  vector: 1
+  esri: 2
+  excluded: 3
+
+# conflict_flag raster bitmask
+conflict_bits:
+  multi_record_class_conflict: 1     # >=2 eligible parcels with different classes overlap
+  vector_vs_esri: 2                  # vector crop on ESRI water/built
+  vector_boundary: 4
+  parcel_not_in_season: 8            # inside a parcel but no eligible record for this season
+  dropped_crop_type: 16              # parcel crop mapped to null (excluded crop type)
+  esri_year_mismatch: 32

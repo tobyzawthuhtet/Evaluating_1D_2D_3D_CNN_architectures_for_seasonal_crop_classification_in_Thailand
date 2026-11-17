@@ -1,0 +1,71 @@
+# Satellite preprocessing and datacube construction (Phases 3-4).
+# Values marked PROVISIONAL need confirmation before full-scale processing.
+
+optical:
+  # SCL classes masked before index computation:
+  # 0 no data, 1 saturated/defective, 2 dark area/topographic shadow, 3 cloud shadow,
+  # 7 unclassified, 8 cloud medium prob, 9 cloud high prob, 10 thin cirrus.
+  scl_mask_classes: [0, 1, 2, 3, 7, 8, 9, 10]
+  scl_dilation_px: 2              # dilate cloud/shadow mask (10 m pixels)
+  indices: [NDVI, EVI, SAVI, NDWI]
+  # NDWI follows the project brief: (B8A - B11) / (B8A + B11)  (Gao 1996, moisture),
+  # B8A/B11 are 20 m and are upsampled bilinearly to the 10 m grid.
+  # The NAS VI pipeline instead uses McFeeters (B03 - B08)/(B03 + B08); not used here.
+  ndwi_definition: gao_b8a_b11
+  evi_valid_range: [-1.0, 1.0]    # EVI outside this range is set invalid (bright targets)
+
+sar:
+  polarizations: [VV, VH]
+  orbit_direction: both           # ascending | descending | both  (PROVISIONAL)
+  composite_units: db             # averaging done in linear power, output in dB
+  resampling: bilinear            # reprojection EPSG:4326 -> EPSG:32647, in linear units
+
+temporal:
+  cadence: weekly                 # 7-day bins, anchored at the season start date
+  # Representative observation per week: the LAST valid observation in the week
+  # (per-pixel, cloud-masked), as specified in the project brief.
+  weekly_rule: last_valid
+  # Confirmed 2026-10-12: every 7-day bin of each season (brief's 21/10/21 not used).
+  timesteps: {cool: 18, hot: 13, wet: 22}
+  interpolation: linear           # gap filling along time (causal variant for Mode A)
+  max_gap_weeks: 4                # gaps longer than this stay flagged in quality layers
+
+smoothing:
+  method: butterworth
+  order: 2                        # PROVISIONAL
+  cutoff_cycles_per_step: 0.25    # PROVISIONAL normalized cutoff (Nyquist = 0.5)
+  # zero_phase: linear gap fill + filtfilt, applied AFTER truncating to the first T' weeks
+  # (no access to later weeks, no phase lag). causal: forward fill + one-pass lfilter
+  # (1-2 week lag, see outputs/reports/eda_timeseries_report.md). CONFIRMED 2026-10-13: zero_phase.
+  mode: zero_phase
+
+cube:
+  format: zarr
+  chunks: {time: -1, band: -1, y: 250, x: 250}   # 2 x 2 chunks per 5 km split block
+  # int16 scaled (indices x1e4, dB x100), nodata -32768, zstd: ~4x smaller than float32.
+  dtype: int16
+  bands: [NDVI, EVI, SAVI, NDWI, VV, VH]
+  # The cube holds RAW weekly composites (gaps kept); interpolation + smoothing
+  # are applied at sample/inference time (src/features/temporal.py) so that
+  # truncated-season experiments never see later observations.
+  gap_filling_in_cube: false
+
+# Phenological stage detection for the 3D CNN + DoY model (src/features/phenology_v3.py), version 3
+# (2026-10-13, user specification). Per pixel and season, on the 8x8 patch-mean NDVI with ACTUAL
+# observation dates of the CURRENT season only. Detection only: no crop calendar, no fallback, and no
+# continuity - a stage not detected within the season is unavailable (Sin 0, Bool 0); nothing is
+# taken from a previous cycle or season (user decision 2026-10-13).
+phenology:
+  version: 3
+  use_previous_season: false
+  outlier_ndvi: 0.20           # drop an observation deviating more than this from the median of its two neighbours
+  grid_days: 7                 # regular grid for smoothing
+  smoothing: {order: 2, cutoff_cycles_per_step: 0.25}   # zero-phase Butterworth on the grid
+  min_amplitude: 0.15          # NDVI rise (green-up) / fall (senescence) of a cycle
+  min_prominence: 0.10         # NDVI prominence of a peak
+  min_slope_per_week: 0.01     # "sustained" change: weekly NDVI slope at least this ...
+  min_duration_weeks: 2        # ... for at least this many consecutive weeks around the stage date
+  min_cycle_separation_weeks: 6   # peaks closer than this belong to one cycle (no merging of separate cycles beyond it)
+  crossing_fraction: 0.5       # green-up / senescence date = crossing of this fraction of the rise / fall
+  min_observations: 4          # fewer valid observations -> all stages unavailable
+  edge_peak_at_start: false    # a first-week maximum on an already falling profile is NOT a peak (true peak was before the season)

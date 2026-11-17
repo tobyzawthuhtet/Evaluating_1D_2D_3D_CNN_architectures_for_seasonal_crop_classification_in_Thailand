@@ -1,0 +1,31 @@
+#!/bin/bash
+#BSUB -J thai_env
+#BSUB -n 1
+#BSUB -q s_download
+#BSUB -M 16G
+#BSUB -R "rusage[mem=16G]"
+#BSUB -W 6:00
+#BSUB -o /work/cmcc/zt07026/thai_crop_model/outputs/logs/lsf/thai_env_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model/outputs/logs/lsf/thai_env_%J.err
+#BSUB -P R000
+# Build the project env on /work: /work/cmcc/zt07026/thai_crop_model/.envs/seasonal_crop
+set -eo pipefail
+REPO=/work/cmcc/zt07026/thai_crop_model
+ENV=$REPO/.envs/seasonal_crop
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+export CONDA_PKGS_DIRS=/work/cmcc/zt07026/.conda/pkgs
+export PIP_CACHE_DIR=$REPO/.cache/pip
+mkdir -p "$CONDA_PKGS_DIRS" "$PIP_CACHE_DIR" $REPO/.envs
+[ -d "$ENV" ] && conda env remove -y -p "$ENV"
+conda env create -y -p "$ENV" -f $REPO/envs/seasonal_crop_juno.yml --solver libmamba
+conda activate "$ENV"
+pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu121
+pip install pystac-client==0.9.0 stackstac==0.5.1 planetary-computer==1.0.0 tensorboard mlflow
+mkdir -p "$ENV/etc/conda/activate.d" && cp $REPO/envs/activate_juno.sh "$ENV/etc/conda/activate.d/zz_juno.sh"
+pip freeze > $REPO/envs/seasonal_crop_juno.freeze.txt
+source $REPO/envs/activate_juno.sh
+python -c "import torch, rasterio, zarr, sklearn, mlflow, geopandas, pyarrow, flask, planetary_computer; print('torch', torch.__version__, 'cuda build', torch.version.cuda); print('rasterio', rasterio.__version__, 'gdal', rasterio.__gdal_version__); print('zarr', zarr.__version__, 'sklearn', sklearn.__version__, 'mlflow', mlflow.__version__)"
+cd $REPO && python -m pytest -q -p no:cacheprovider tests
+echo ENV_BUILD_OK

@@ -1,0 +1,19 @@
+# data, models and outputs are not versioned
+/data/
+/models/
+/outputs/
+/mlruns/
+*.zarr/
+*.tif
+*.npy
+*.npz
+*.parquet
+*.pt
+*.joblib
+core.*
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.envs/
+*.lock
+.env

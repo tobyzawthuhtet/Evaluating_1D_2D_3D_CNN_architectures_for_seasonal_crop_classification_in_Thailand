@@ -1,0 +1,1297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tha Chin Crop Pipeline 7-class</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+  :root { --bg:#f6f7f9; --panel:#fff; --text:#1d2330; --muted:#6b7280; --line:#e3e6eb; --accent:#2563eb;
+          --ok:#16a34a; --run:#2563eb; --fail:#dc2626; --idle:#9ca3af;
+          --train:#4c78a8; --val:#f58518; --test:#e45756; --unassigned:#bdbdbd; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111418; --panel:#1a1e24; --text:#e5e7eb; --muted:#9ca3af; --line:#2b313a; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.4 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:16px; padding:8px 16px; background:var(--panel); border-bottom:1px solid var(--line); }
+  header h1 { font-size:15px; margin:0; font-weight:600; }
+  .tab { background:none; border:none; border-bottom:2px solid transparent; color:var(--muted); padding:8px 10px; cursor:pointer; font-size:14px; }
+  .tab.active { color:var(--text); border-bottom-color:var(--accent); font-weight:600; }
+  #updated { margin-left:auto; color:var(--muted); font-size:12px; }
+  .view { display:none; } .view.active { display:block; }
+  #mapview, #predview, #basinview { display:none; height:calc(100vh - 49px); }
+  #basinview.active { display:grid; grid-template-columns: 1fr 360px; }
+  #bmap { height:100%; }
+  .bmodel { border:1px solid var(--line); border-radius:6px; padding:6px 8px; margin:5px 0; cursor:pointer; }
+  .bmodel.on { border-color:#2563eb; box-shadow:0 0 0 1px #2563eb inset; }
+  .bmodel .abar { display:flex; height:8px; border-radius:3px; overflow:hidden; margin-top:4px; }
+  #mapview.active { display:grid; grid-template-columns: 1fr 300px; }
+  #predview.active { display:grid; grid-template-columns: 1fr 340px; }
+  #map, #pmap { height:100%; }
+  .pmodel { border:1px solid var(--line); border-radius:6px; padding:6px 8px; margin-bottom:6px; font-size:12px; }
+  .pmodel.layer-on { border-color:var(--accent); background:rgba(37,99,235,.06); }
+  .pmodel .r1 { display:flex; align-items:center; gap:8px; } .pmodel .r1 b { flex:1; }
+  .pmodel .mt { color:var(--muted); font-size:11px; margin-top:3px; }
+  .pmodel .mt b { color:var(--text); font-weight:600; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; vertical-align:middle; }
+  .pmode { display:flex; gap:4px; margin-bottom:6px; } .pmode button { flex:1; }
+  .pmode button.on { border-color:var(--accent); background:rgba(37,99,235,.12); font-weight:600; }
+  .ppair .r2 { display:flex; align-items:center; gap:8px; margin-top:5px; } .ppair .r2 .lab { width:118px; font-size:11px; }
+  .ppair .r2 .mt { margin-top:0; } .ppair .dn { color:#dc2626; } .ppair .up { color:#16a34a; }
+  .abar { display:flex; height:6px; border-radius:3px; overflow:hidden; margin-top:4px; }
+  .switch { position:relative; display:inline-block; width:28px; height:16px; flex:none; }
+  .switch input { opacity:0; width:0; height:0; }
+  .switch .slider { position:absolute; inset:0; background:#9ca3af; border-radius:8px; cursor:pointer; transition:.15s; }
+  .switch .slider:before { content:''; position:absolute; width:12px; height:12px; left:2px; top:2px; background:#fff; border-radius:50%; transition:.15s; }
+  .switch input:checked + .slider { background:var(--accent); }
+  .switch input:checked + .slider:before { transform:translateX(12px); }
+  .plegend { display:grid; grid-template-columns:1fr 1fr; gap:3px 10px; font-size:12px; }
+  .plegend span { display:flex; align-items:center; gap:6px; }
+  .rowc { display:flex; align-items:center; gap:8px; font-size:12px; margin:3px 0; } .rowc input[type=range] { flex:1; }
+  aside .rowc label { padding:0; }
+  #swipe-line { position:absolute; top:0; bottom:0; width:3px; margin-left:-1px; background:#f59e0b; box-shadow:0 0 4px rgba(0,0,0,.6);
+                z-index:650; pointer-events:none; display:none; }
+  #swipe-line span { position:absolute; top:8px; font-size:11px; font-weight:600; color:#fff; background:rgba(0,0,0,.65);
+                     padding:2px 6px; border-radius:4px; white-space:nowrap; }
+  .incgrids { display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap:10px 14px; }
+  .incgrid table { border-collapse:collapse; width:auto; background:none; }
+  .incgrid td { width:22px; height:15px; padding:0; text-align:center; font-size:8px; border:1px solid var(--panel); color:#fff; }
+  .incgrid td.lbl { width:auto; color:var(--muted); text-align:right; padding-right:4px; border:none; }
+  .incgrid td.pend { background:var(--bg); border:1px dashed var(--line); }
+  .incgrid td.run { background:#f59e0b; animation: blink 1.2s infinite; }
+  @keyframes blink { 50% { opacity:.4 } }
+  .incgrid .t { font-size:11px; font-weight:600; margin-bottom:2px; }
+  .covcell { display:inline-block; width:20px; height:16px; margin:1px; border-radius:2px; font-size:8px; line-height:16px; text-align:center; color:#fff; }
+  .sitebtn { border:1px solid var(--line); background:var(--panel); color:var(--text); border-radius:14px; padding:2px 9px; margin:2px; cursor:pointer; font-size:12px; }
+  .sitebtn.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  aside { overflow:auto; padding:12px; background:var(--panel); border-left:1px solid var(--line); }
+  aside h3 { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:14px 0 6px; }
+  aside label { display:flex; align-items:center; gap:8px; padding:3px 0; cursor:pointer; }
+  .sw { width:14px; height:14px; border-radius:3px; display:inline-block; flex:none; }
+  .sw.outline { background:none; border:2px solid #111; }
+  select { width:100%; padding:4px; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:4px; }
+  .wrap { max-width:1150px; margin:0 auto; padding:16px; }
+  .group h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:18px 0 8px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin-bottom:8px; }
+  .row { display:flex; align-items:center; gap:10px; }
+  .name { font-weight:600; min-width:190px; }
+  .bar { flex:1; height:8px; background:var(--line); border-radius:4px; overflow:hidden; }
+  .bar > div { height:100%; background:var(--run); }
+  .st { font-size:12px; padding:1px 8px; border-radius:10px; color:#fff; }
+  .st.done { background:var(--ok); } .st.running { background:var(--run); } .st.failed { background:var(--fail); }
+  .st.idle, .st.not\ started, .st.pending { background:var(--idle); }
+  .meta { color:var(--muted); font-size:12px; margin-top:4px; }
+  table { border-collapse:collapse; width:100%; font-size:13px; background:var(--panel); }
+  th, td { padding:4px 8px; border-bottom:1px solid var(--line); text-align:right; }
+  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align:left; }
+  .ok { color:var(--ok); font-weight:600; } .bad { color:var(--fail); font-weight:600; }
+  .leaflet-popup-content { font-size:12px; }
+  details.det { margin-top:8px; } details.det > summary { cursor:pointer; color:var(--accent); font-size:12px; }
+  .det h4 { font-size:12px; margin:10px 0 4px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  .wgrid { display:grid; grid-template-columns: 90px 1fr; gap:3px 8px; align-items:center; font-size:12px; }
+  .cells { display:flex; flex-wrap:wrap; gap:2px; }
+  .cell { width:22px; height:18px; border-radius:3px; font-size:9px; line-height:18px; text-align:center; color:#fff; }
+  .cell.empty { background:none; border:1px dashed var(--line); color:var(--muted); }
+  .kv { display:flex; flex-wrap:wrap; gap:4px 18px; font-size:12px; }
+  .kv b { font-weight:600; }
+  .logbox { font:11px/1.4 ui-monospace, Menlo, monospace; background:var(--bg); border:1px solid var(--line); border-radius:6px;
+            padding:6px 8px; max-height:220px; overflow:auto; white-space:pre-wrap; }
+  .lvl-ERROR { color:var(--fail); } .lvl-WARNING { color:#d97706; }
+  table.small td, table.small th { font-size:12px; padding:2px 6px; }
+  .tgrid td { text-align:center; cursor:pointer; min-width:120px; } .tgrid td:first-child { text-align:left; cursor:default; font-weight:600; }
+  .tcell { border-radius:6px; padding:5px 4px; font-size:12px; line-height:1.3; }
+  .tcell.done { background:#dcfce7; } .tcell.running { background:#fef3c7; } .tcell.partial { background:#ecfccb; }
+  .tcell.failed { background:#fee2e2; } .tcell.pending { background:var(--bg); color:var(--muted); } .tcell.interrupted { background:#ede9fe; }
+  @media (prefers-color-scheme: dark) { .tcell.done { background:#14532d; } .tcell.running { background:#713f12; } .tcell.partial { background:#3f6212; } .tcell.failed { background:#7f1d1d; } .tcell.interrupted { background:#4c1d95; } }
+  .expbtn { border:1px solid var(--line); background:var(--panel); color:var(--text); border-radius:14px; padding:2px 10px; margin-right:4px; cursor:pointer; font-size:12px; }
+  .expbtn.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .imgrow img { max-width:49%; border:1px solid var(--line); border-radius:4px; margin-right:1%; }
+  tr.clickable { cursor:pointer; } tr.clickable:hover td { background:var(--bg); }
+  .tilelbl { background:rgba(255,255,255,.85); border:none; box-shadow:none; font-weight:600; font-size:11px; }
+  .legend .sw { vertical-align:middle; margin-left:6px; }
+  .leaflet-popup-content table { font-size:12px; }
+  @media (max-width: 760px) { #basinview.active { grid-template-columns: 1fr; grid-template-rows: 60vh auto; } #predview.active { grid-template-columns: 1fr; grid-template-rows: 60vh auto; } #mapview.active { grid-template-columns: 1fr; grid-template-rows: 60vh auto; } .name { min-width:120px; } }
+  details.about { background:var(--panel); border:1px solid var(--line); border-left:3px solid var(--accent); border-radius:6px;
+                  padding:6px 10px; margin:8px 0 10px; font-size:12.5px; line-height:1.45; }
+  details.about > summary { cursor:pointer; font-weight:600; color:var(--accent); }
+  details.about p { margin:6px 0; } details.about ul { margin:4px 0 4px 18px; padding:0; } details.about li { margin:2px 0; }
+  details.about .note { color:var(--muted); }
+  aside details.about { margin-top:0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tha Chin seasonal crop pipeline · 7-class</h1>
+  <button class="tab active" data-view="mapview">Map</button>
+  <button class="tab" data-view="predview">Predictions</button>
+  <button class="tab" data-view="pipeline">Pipeline</button>
+  <button class="tab" data-view="splits">Splits</button>
+  <button class="tab" data-view="training">Training</button>
+  <button class="tab" data-view="incview">Incremental</button>
+  <button class="tab" data-view="basinview">Basin</button>
+  <button class="tab" data-view="resview">Results</button>
+  <span id="updated"></span>
+</header>
+
+<section id="mapview" class="view active">
+  <div id="map"></div>
+  <aside>
+    <details class="about" open><summary>About this tab</summary>
+      <p>The study area and how it is split into training, validation and test land.</p>
+      <ul>
+        <li><b>Blocks</b>: 5 km &times; 5 km squares (500 &times; 500 pixels). Each whole block belongs to one group:
+          train (blue, 405), validation (orange, 103) or test (red, 94). A 320 m strip along block edges is excluded
+          (too thin to see at this zoom). The split is the <b>same as in the 8-class project</b> (copied, not recomputed).</li>
+        <li><b>Inference sites</b>: 15 km &times; 15 km areas (3 &times; 3 blocks) where full maps are predicted (Predictions tab).</li>
+        <li><b>Click a block</b> for its id (row, column), province, share inside the study area and labelled pixels per class.
+          <span class="note">These pixel counts come from the copied 8-class split tables, so they still list Unknown Crops.</span></li>
+        <li><b>Live progress</b>: tiles of the running stage (pick it under Stage) coloured pending / loading / done / failed.</li>
+      </ul></details>
+    <h3>Basemap</h3>
+    <select id="basemap">
+      <option value="esri">Esri World Imagery</option>
+      <option value="osm">OpenStreetMap</option>
+      <option value="none">None</option>
+    </select>
+    <h3>Layers</h3>
+    <label><input type="checkbox" data-layer="aoi" checked><span class="sw outline"></span>AOI outline</label>
+    <label><input type="checkbox" data-layer="train" checked><span class="sw" style="background:var(--train)"></span>Train blocks</label>
+    <label><input type="checkbox" data-layer="val" checked><span class="sw" style="background:var(--val)"></span>Validation blocks</label>
+    <label><input type="checkbox" data-layer="test" checked><span class="sw" style="background:var(--test)"></span>Test blocks</label>
+    <label><input type="checkbox" data-layer="unassigned"><span class="sw" style="background:var(--unassigned)"></span>Unassigned blocks</label>
+    <label><input type="checkbox" data-layer="regions" checked><span class="sw outline" style="border-color:#a21caf"></span>Inference sites (15 km)</label>
+    <label><input type="checkbox" data-layer="progress" checked><span class="sw" style="background:#22c55e"></span>Live progress</label>
+    <h3>Block fill opacity</h3>
+    <input id="opacity" type="range" min="0" max="0.9" step="0.05" value="0.35" style="width:100%">
+    <h3>Split summary</h3>
+    <div id="splitsum" class="meta">no split yet</div>
+    <h3>Live progress</h3>
+    <label style="display:block">Stage<select id="liveStage"></select></label>
+    <label style="display:block">Data split<select id="liveSplit">
+      <option value="all">All splits</option><option value="train">Train</option>
+      <option value="val">Validation</option><option value="test">Test</option></select></label>
+    <label style="display:block">Season<select id="liveInst"><option value="">All seasons</option></select></label>
+    <div class="legend meta" style="margin:6px 0">
+      <span class="sw" style="background:#9ca3af"></span> pending
+      <span class="sw" style="background:#f59e0b"></span> loading
+      <span class="sw" style="background:#84cc16"></span> partial
+      <span class="sw" style="background:#16a34a"></span> done
+      <span class="sw" style="background:#dc2626"></span> failed</div>
+    <div id="tilesum" class="meta">–</div>
+  </aside>
+</section>
+
+<section id="basinview" class="view">
+  <div id="bmap"></div>
+  <aside>
+    <details class="about" open><summary>About this tab</summary>
+      <p>Wall-to-wall crop maps of the whole river basin (stage 12c, <code>scripts/12c_predict_basin.py</code>): the 6
+        Experiment A models (full season, all 6 bands), every pixel from its own 8 x 8 patch, as for the site maps.</p>
+      <ul>
+        <li>The basin is cut into 81 tiles of 15 km; the map fills in tile by tile while the jobs run and switches to the
+          basin mosaic (clipped to the basin outline) when it is finished.</li>
+        <li><b>Display</b>: predicted class, or max probability (confidence, 0-1). Shown at 80 m here; the GeoTIFFs are 10 m.</li>
+        <li><b>Ground truth</b>: the 7-class reference labels of the season (survey parcels + Esri land cover); white areas
+          are unlabelled. Everything is clipped to the basin outline.</li>
+        <li><b>Accuracy</b> (stage 12d): each map pixel against its own reference label, on <b>held-out pixels only</b>
+          (validation + test blocks inside the basin; training blocks and buffers excluded). Updated per finished tile.</li>
+        <li><b>Area shares</b> come from the finished mosaic.</li>
+      </ul></details>
+    <h3>Season instance</h3>
+    <select id="bInst"></select>
+    <div id="bInstInfo" class="meta"></div>
+    <h3>Display</h3>
+    <div class="rowc"><label><input type="radio" name="bkind" value="class" checked> predicted class</label>
+      <label><input type="radio" name="bkind" value="pmax"> max probability</label></div>
+    <div class="rowc">opacity <input id="bOpacity" type="range" min="0" max="1" step="0.05" value="0.9"></div>
+    <div class="rowc"><label><input id="bAoi" type="checkbox" checked> basin outline</label></div>
+    <div class="rowc">basemap <select id="bBasemap" style="flex:1">
+      <option value="esri">Esri World Imagery</option><option value="osm">OpenStreetMap</option><option value="none">None</option></select></div>
+    <h3>Ground truth</h3>
+    <div class="rowc"><label><input id="bRef" type="checkbox"> show reference labels</label></div>
+    <div class="rowc">opacity <input id="bRefOp" type="range" min="0" max="1" step="0.05" value="1"></div>
+    <h3>Legend</h3>
+    <div id="bLegend" class="plegend"></div>
+    <div id="bContLegend" class="meta" style="display:none;margin-top:4px">0 <span style="display:inline-block;width:150px;height:8px;vertical-align:middle;
+      background:linear-gradient(90deg,#440154,#3b528b,#21918c,#5ec962,#fde725)"></span> 1</div>
+    <h3>Models <span id="bNote" class="meta"></span></h3>
+    <div class="meta" style="margin-bottom:4px">Click a model to show it. Bar = predicted area shares of the basin (mosaic).</div>
+    <div id="bModels"></div>
+    <h3>Accuracy vs ground truth (held-out pixels) <span id="bAccNote" class="meta"></span></h3>
+    <div id="bAcc" class="meta">not computed yet (scripts/12d_basin_accuracy.py)</div>
+    <h3>Area shares (% of mapped basin area)</h3>
+    <div id="bAreas" class="meta">available when the mosaics are finished</div>
+  </aside>
+</section>
+<section id="predview" class="view">
+  <div id="pmap"></div>
+  <aside>
+    <details class="about" open><summary>About this tab</summary>
+      <p>Predicted crop maps of the 15 km inference sites, made by the trained models (stage 12). Empty until stage 12 has run
+        in this 7-class project.</p>
+      <ul>
+        <li><b>Season instance / Site</b>: which season (e.g. wet_2023) and which site to show.</li>
+        <li><b>Display</b>: <i>original</i> = predicted class; <i>crop-constrained</i> = Unknown Crops replaced by the most likely
+          crop (identical to original here, because the 7-class models have no Unknown Crops); <i>max probability</i> and
+          <i>margin</i> (top-1 minus top-2 probability) show how sure the model is.</li>
+        <li><b>Reference labels</b>: the survey + Esri labels; <b>swipe</b> compares reference | prediction or early | full season.</li>
+        <li><b>Models</b>: Experiment A (full training set, full season) or early- vs full-season models from the incremental analysis.
+          Scores use held-out pixels only (validation + test blocks of the site).</li>
+      </ul></details>
+    <h3>Season instance</h3>
+    <select id="pInst"></select>
+    <h3>Site</h3>
+    <div id="pSites"></div>
+    <div id="pSiteInfo" class="meta"></div>
+    <h3>Display</h3>
+    <div class="rowc">
+      <label><input type="radio" name="pkind" value="orig" checked> original</label>
+      <label><input type="radio" name="pkind" value="cons"> crop-constrained</label></div>
+    <div class="rowc">
+      <label><input type="radio" name="pkind" value="pmax"> max probability</label>
+      <label><input type="radio" name="pkind" value="margin"> margin</label></div>
+    <div class="rowc">opacity <input id="pOpacity" type="range" min="0" max="1" step="0.05" value="0.9"></div>
+    <div class="rowc"><label><input id="pPart" type="checkbox" checked> train / val / test outlines</label></div>
+    <div class="rowc"><label><input id="pSiteBox" type="checkbox" checked> site outlines</label></div>
+    <div class="rowc">basemap <select id="pBasemap" style="flex:1">
+      <option value="esri">Esri World Imagery</option><option value="osm">OpenStreetMap</option><option value="none">None</option></select></div>
+    <h3>Reference labels</h3>
+    <div class="rowc"><label><input id="pRef" type="checkbox"> show reference</label></div>
+    <div class="rowc">opacity <input id="pRefOp" type="range" min="0" max="1" step="0.05" value="1"></div>
+    <div class="rowc"><label><input id="pSwipe" type="checkbox"> swipe compare</label>
+      <select id="pSwipeWhat" title="what is shown left of the swipe line"><option value="ref">reference | prediction</option>
+        <option value="early">early | full season</option></select></div>
+    <div class="rowc">swipe <input id="pSwipePos" type="range" min="0" max="100" step="1" value="50"></div>
+    <h3>Legend</h3>
+    <div id="pLegend" class="plegend"></div>
+    <div id="pContLegend" class="meta" style="display:none;margin-top:4px">0 <span style="display:inline-block;width:150px;height:8px;vertical-align:middle;
+      background:linear-gradient(90deg,#440154,#3b528b,#21918c,#5ec962,#fde725)"></span> 1</div>
+    <h3>Models <span id="pModelsNote" class="meta"></span></h3>
+    <div class="pmode"><button data-m="A" title="Experiment A models: full training set, full season">Experiment A</button>
+      <button data-m="evf" title="Incremental-analysis models (all 6 bands, 25 % training subset, <= 10 epochs): first t weeks vs full season">Early vs full season</button></div>
+    <div id="pModeNote" class="meta" style="margin-bottom:6px"></div>
+    <div class="meta" style="margin-bottom:6px">The switch turns a model's map on/off (several can be on; the last switched on is drawn on top).
+      Scores: held-out pixels only (val + test partitions of the site, all labelled pixels, anchor pixel vs reference); training blocks are excluded.</div>
+    <div id="pModels"></div>
+  </aside>
+</section>
+
+<section id="pipeline" class="view"><div class="wrap">
+  <details class="about" open><summary>About this tab</summary>
+      <p>Status of every pipeline stage, from progress files that running jobs update every 30 s (a job on another node counts as
+        stalled after 3 min without an update).</p>
+      <ul>
+        <li><b>Run in this project</b>: 03 labels (7 classes: Unknown Crops dropped, minor corn merged into Corn), 08 / 08b samples,
+          09 training, 11 test evaluation and the analysis stages after it.</li>
+        <li><b>Inherited</b> from the 8-class project and not rerun (shown as not started): 01-02 inputs, 04-06 Sentinel
+          composites and cubes (shared, read-only links), 07 spatial split (copied).</li>
+        <li>Open a stage for its details: counts, timings and log lines.</li>
+      </ul></details>
+  <div id="stages"></div></div></section>
+<section id="splits" class="view"><div class="wrap">
+  <details class="about" open><summary>About this tab</summary>
+      <p>Checks that training, validation and test data are kept apart, and how each class is spread over the three groups.</p>
+      <ul>
+        <li><b>Leakage audit</b>: no patch, parcel or linked field appears in two groups.</li>
+        <li><b>Class shares per partition</b>: target 70 / 15 / 15 for every class and season.</li>
+        <li><b>Per-instance tables</b>: labelled pixels, train / val / test pixels and parcels per class.</li>
+      </ul>
+      <p class="note">These tables were computed with the <b>8-class</b> labels when the split was made and copied unchanged, so they
+        still show Unknown Crops and the old Corn counts. The split itself is identical; the 7-class sample counts per class
+        are in the stage-08 details (Pipeline tab).</p></details>
+  <div id="splitview"></div></div></section>
+<section id="incview" class="view"><div class="wrap">
+  <details class="about" open><summary>About this tab</summary>
+      <p>The incremental analysis: how accuracy grows with <b>more weeks</b> of the season and <b>more bands</b>.</p>
+      <ul>
+        <li>Every model &times; season is trained for each number of weeks (every 2nd week, up to the full season) and each band set
+          (1 = NDVI, then + EVI, SAVI, NDWI, VV, VH; cumulative): 1,080 runs on a 25 % training subset, at most 10 epochs each,
+          plus a full-data reference for the cool season at 1, 4 and 18 weeks.</li>
+        <li><b>Response surfaces</b>: OA (%) over bands &times; weeks; drag to rotate. Switch between <b>validation</b> (used for all
+          choices) and the <b>test</b> scores of stage 11 (reported only; filled in as the test evaluation finishes).</li>
+        <li><b>Progress and grids</b>: one small square per run (pending / running / done) and the runs in progress.</li>
+        <li><b>Analysis figures</b>: the publication figures of stage 14 (3D response surfaces, heatmaps, curves, per-model
+          panels, interactive 3D) and stage 16 (earliness, fewest bands, per crop), for the selected season.</li>
+      </ul></details>
+  <div class="group"><h2>Incremental analysis - response surfaces (OA vs number of bands x number of weeks)</h2>
+    <div id="incHead" class="card">loading…</div></div>
+  <div class="group"><h2><span id="incSurfTitle">3D response surfaces - validation OA (%)</span> <span id="incSurfNote" class="meta"></span></h2>
+    <div style="margin-bottom:6px">season: <span id="incSurfBtns"></span> &nbsp; scores: <span class="incSplitBtns"></span></div>
+    <div id="incSurf" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px"></div>
+    <div class="meta">X = number of bands (1 NDVI … 6 +VH, cumulative) · Y = number of weeks · Z = score (%). Drag to rotate.
+      The surface fills in as runs (or their test evaluations) finish.</div></div>
+  <div class="group"><h2>Analysis figures - response surfaces (stage 14) and earliness (stage 16) <span id="incFigNote" class="meta"></span></h2>
+    <div id="incFigs" class="card">loading…</div></div>
+  <div class="group"><h2>Progress, current runs and grids</h2><div id="incBody" class="card">loading…</div></div>
+</div></section>
+
+<section id="resview" class="view"><div class="wrap">
+  <details class="about" open><summary>About this tab</summary>
+    <p>Final results on the held-out test blocks (scored once; all selection on validation) and the publication figures.
+      Experiment A: full training set, full season. Experiment E: 25 % subset, regularised 3D CNN + DoY, &le; 10 epochs.
+      Transfer learning: frozen Experiment A 3D CNN + DoY encoder + Random Forest trained on n samples per class from the
+      validation blocks, tested on all test samples (mean &plusmn; SD over 5 draws). Click a figure to open it full size.</p></details>
+  <div class="group"><h2>Experiment A - test OA / macro-F1</h2><div id="resA" class="card">-</div></div>
+  <div class="group"><h2>Experiment E - DoY inputs of the 3D CNN (test OA / macro-F1)</h2><div id="resE" class="card">-</div></div>
+  <div class="group"><h2>Transfer learning - test OA (%) of a Random Forest on n samples per class</h2><div id="resT" class="card">-</div></div>
+  <div id="resFigs"></div>
+</div></section>
+
+<section id="training" class="view"><div class="wrap">
+  <details class="about" open><summary>About this tab</summary>
+      <p>Live training of the 7-class models. Only validation scores are shown; the test blocks are scored after training (stage 11).</p>
+      <ul>
+        <li><b>Experiments</b>: progress and time left. Experiment A = 5 networks (1D CNN, 1D CNN-LSTM, 2D CNN, 3D CNN,
+          3D CNN + DoY) + Random Forest &times; 3 seasons, full training set, seed 42.</li>
+        <li><b>Current runs</b>: what each GPU job is training now (epoch, validation scores).</li>
+        <li><b>Model &times; season</b>: one cell per model and season; click it for its runs, then a run for its loss / accuracy
+          curves, confusion matrices and prediction previews (every 10 epochs and at the best epoch).</li>
+        <li>Training stops 5 epochs after the best validation macro-F1 (at most 100 epochs); that best epoch is kept.</li>
+        <li><b>Training log</b>: latest log lines from all machines.</li>
+      </ul></details>
+  <div class="group"><h2>Experiments</h2><div id="trExps"></div><div id="trEta" class="meta"></div></div>
+  <div class="group"><h2>Experiment E - which DoY date helps the 3D CNN?</h2><div id="trE" class="card">-</div>
+    <div class="meta">3D CNN + DoY with one phenological date at a time (green-up, peak, senescence), on the incremental-analysis
+      settings: 25 % stratified training subset, regularised 3D CNN, at most 10 epochs, seed 42, all 6 bands, full season.
+      "none" and "all three" are the matching incremental-analysis runs. Selection on validation; test = held-out test blocks,
+      scored once after training (stage 11).</div></div>
+  <div class="group"><h2>Current runs (per machine)</h2><div id="trCurrent" class="card">-</div></div>
+  <div class="group"><h2>Model x season <span id="trExpName"></span></h2>
+    <div id="trExpBtns" style="margin-bottom:6px"></div><div id="trGrid"></div>
+    <div class="meta">Click a cell for its runs; click a run for its curves, confusion matrices and prediction previews (every 10 epochs + best). Validation scores only - the test split is evaluated after training.</div></div>
+  <div class="group" id="trCellBox" style="display:none"><h2 id="trCellTitle"></h2><div id="trCell"></div></div>
+  <div class="group" id="trRunBox" style="display:none"><h2 id="trRunTitle"></h2><div id="trRun"></div></div>
+  <div class="group"><h2>Training log (latest, all machines)</h2><div id="trLog" class="logbox" style="max-height:320px"></div></div>
+</div></section>
+
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js" charset="utf-8"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+const PART_COLOR = { train:'#4c78a8', val:'#f58518', test:'#e45756', unassigned:'#bdbdbd' };
+const STATUS_COLOR = { done:'#16a34a', running:'#2563eb', downloading:'#2563eb', failed:'#dc2626', pending:'#9ca3af' };
+const WEEK_COLOR = { done:'#16a34a', writing:'#0d9488', running:'#f59e0b', stalled:'#7c3aed', pending:'#9ca3af', failed:'#dc2626' };
+const LIVE_COLOR = { pending:'#9ca3af', loading:'#f59e0b', partial:'#84cc16', done:'#16a34a', failed:'#dc2626' };
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+                set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+
+// ---------- tabs ----------
+document.querySelectorAll('.tab').forEach(btn => btn.onclick = () => {
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b === btn));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === btn.dataset.view));
+  store.set('scc-tab', btn.dataset.view);
+  if (btn.dataset.view === 'mapview') map.invalidateSize();
+  if (btn.dataset.view === 'predview') { pmap.invalidateSize(); refreshPredictions(); }
+  if (btn.dataset.view === 'incview') refreshIncTab();
+  if (btn.dataset.view === 'basinview') { bmap.invalidateSize(); refreshBasin(); }
+});
+
+// ---------- map ----------
+const map = L.map('map').setView([14.5, 99.85], 9);
+const basemaps = {
+  esri: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+                    { maxZoom: 19, attribution: 'Esri World Imagery' }),
+  osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }),
+  none: null,
+};
+let currentBase = null;
+function setBasemap(k) {
+  if (currentBase) map.removeLayer(currentBase);
+  currentBase = basemaps[k]; if (currentBase) currentBase.addTo(map);
+  store.set('scc-basemap', k);
+}
+const bmSel = document.getElementById('basemap');
+bmSel.value = store.get('scc-basemap', 'esri'); setBasemap(bmSel.value);
+bmSel.onchange = () => setBasemap(bmSel.value);
+
+const layers = { aoi: L.layerGroup(), train: L.layerGroup(), val: L.layerGroup(), test: L.layerGroup(),
+                 unassigned: L.layerGroup(), regions: L.layerGroup(), progress: L.layerGroup() };
+const on = store.get('scc-layers', {});
+document.querySelectorAll('[data-layer]').forEach(cb => {
+  const k = cb.dataset.layer;
+  if (k in on) cb.checked = on[k];
+  if (cb.checked) layers[k].addTo(map);
+  cb.onchange = () => { cb.checked ? layers[k].addTo(map) : map.removeLayer(layers[k]); on[k] = cb.checked; store.set('scc-layers', on); };
+});
+const opacityEl = document.getElementById('opacity');
+opacityEl.value = store.get('scc-opacity', 0.35);
+opacityEl.oninput = () => { store.set('scc-opacity', +opacityEl.value); styleBlocks(); };
+
+let blockLayers = [];
+function styleBlocks() {
+  blockLayers.forEach(l => l.setStyle({ fillOpacity: +opacityEl.value }));
+}
+function blockPopup(p) {
+  const cls = Object.keys(p).filter(k => k.startsWith('px_') && p[k] > 0)
+    .map(k => `<tr><td>${k.slice(3).replace(/_/g, ' ')}</td><td>${(p[k] / 1e4).toFixed(2)} km²</td></tr>`).join('');
+  return `<b>${p.block_id}</b> — <b style="color:${PART_COLOR[p.partition]}">${p.partition}</b><br>
+          ${p.province || ''} · AOI ${Math.round(p.aoi_fraction * 100)}%<br>
+          <table>${cls}</table><span style="color:#888">labelled area summed over 6 season instances</span>`;
+}
+
+let fitted = false;
+async function loadStatic() {
+  const [aoi, blocks, regions] = await Promise.all(['aoi', 'blocks', 'sample_regions']
+    .map(n => fetch(`/api/layers/${n}`).then(r => r.json())));
+  ['aoi', 'train', 'val', 'test', 'unassigned', 'regions'].forEach(k => layers[k].clearLayers());
+  const aoiL = L.geoJSON(aoi, { style: { color: '#111', weight: 2.5, fill: false } }).addTo(layers.aoi);
+  blockLayers = [];
+  const counts = {};
+  blocks.features.forEach(f => {
+    const p = f.properties.partition; counts[p] = (counts[p] || 0) + 1;
+    const l = L.geoJSON(f, { style: { color: PART_COLOR[p], weight: 0.6, fillColor: PART_COLOR[p], fillOpacity: +opacityEl.value } })
+      .bindPopup(blockPopup(f.properties));
+    l.addTo(layers[p] || layers.unassigned); blockLayers.push(l);
+  });
+  L.geoJSON(regions, { style: { color: '#a21caf', weight: 2, dashArray: '6 4', fill: false } })
+    .eachLayer(l => l.bindTooltip(l.feature.properties.name || 'sample region')).addTo(layers.regions);
+  document.getElementById('splitsum').innerHTML = blocks.features.length
+    ? Object.entries(counts).map(([k, v]) => `<span style="color:${PART_COLOR[k]}">■</span> ${k}: ${v} blocks`).join('<br>')
+    : 'no split yet';
+  if (!fitted && aoi.features.length) { map.fitBounds(aoiL.getBounds()); fitted = true; }
+}
+
+const liveEls = { stage: document.getElementById('liveStage'), split: document.getElementById('liveSplit'),
+                  inst: document.getElementById('liveInst') };
+async function initLive() {
+  const { stages, instances } = await fetch('/api/live_stages').then(r => r.json());
+  liveEls.stage.innerHTML = stages.map(s => `<option value="${s.id}">${esc(s.label)}</option>`).join('');
+  liveEls.inst.innerHTML += instances.map(i => `<option value="${i}">${i}</option>`).join('');
+  const saved = store.get('scc-live', {});
+  Object.entries(liveEls).forEach(([k, el]) => {
+    if (saved[k] !== undefined && [...el.options].some(o => o.value === saved[k])) el.value = saved[k];
+    el.onchange = () => { saved[k] = el.value; store.set('scc-live', saved); refreshProgressTiles(); };
+  });
+}
+
+async function refreshProgressTiles() {
+  if (!liveEls.stage.value) return;
+  const q = new URLSearchParams({ stage: liveEls.stage.value, split: liveEls.split.value, instance: liveEls.inst.value });
+  const d = await fetch('/api/live?' + q).then(r => r.json());
+  layers.progress.clearLayers();
+  L.geoJSON(d.context, { style: { color: PART_COLOR[liveEls.split.value] || '#555', weight: 1.5, dashArray: '3 3', fill: false },
+                         interactive: false }).addTo(layers.progress);
+  const isScene = d.unit === 's1_scene';
+  L.geoJSON(d.units, {
+    filter: f => !isScene || f.properties.status !== 'pending',
+    style: f => { const p = f.properties, c = LIVE_COLOR[p.status] || '#9ca3af';
+      return { color: d.unit === 'block' ? c : c, weight: d.unit === 's2_tile' ? 2.5 : (isScene ? 1.2 : 0.6),
+               fillColor: c, fillOpacity: isScene ? (p.status === 'done' ? 0.03 : 0.25)
+                 : (p.status === 'pending' ? 0.08 : 0.15 + 0.5 * (p.frac ?? 0)) }; },
+    onEachFeature: (f, l) => { const p = f.properties;
+      const extra = d.unit === 's2_tile' ? `<br>${p.done}/${p.total} scenes done · ${p.loading} loading${p.failed ? ' · ' + p.failed + ' failed' : ''}`
+                    + (p.now && p.now.length ? `<br>now: ${p.now.join(', ')}` : '')
+        : d.unit === 'block' ? `<br>${p.partition} · ${p.done}/${p.total} season(s) done`
+        : `<br>${p.pass || ''} · ${p.week}`;
+      l.bindTooltip(`<b>${esc(p.unit)}</b> — ${p.status}${extra}`); },
+  }).addTo(layers.progress);
+  if (d.unit === 's2_tile') layers.progress.eachLayer(g => g.eachLayer && g.eachLayer(l => {
+    const p = l.feature && l.feature.properties; if (p && p.total) l.bindTooltip(`${p.unit} ${Math.round(100 * p.frac)}%`,
+      { permanent: true, direction: 'center', className: 'tilelbl' }); }));
+  const s = d.summary || {}, tot = Object.values(s).reduce((a, b) => a + b, 0);
+  const run = d.run || {};
+  document.getElementById('tilesum').innerHTML = tot
+    ? Object.entries(s).map(([k, v]) => `<span style="color:${LIVE_COLOR[k] || '#888'}">■</span> ${k}: ${v}`).join(' · ')
+      + ` <b>(${tot})</b><br>${esc(d.note)}`
+      + (run.status ? `<br>run: ${esc(run.status)} ${run.done ?? 0}/${run.total ?? 0} · ${esc(run.message || '')}` : '')
+    : 'nothing yet for this stage';
+}
+
+// ---------- pipeline ----------
+function ago(ts) { if (!ts) return ''; const s = Math.round(Date.now() / 1000 - ts);
+  return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : `${(s / 3600).toFixed(1)} h ago`; }
+function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+const openDet = store.get('scc-det', {});
+const detCache = {};
+function fmtMin(m) { if (m == null) return '–'; return m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${Math.round(m % 60)} min`; }
+function fmtS(s) { return s == null ? '–' : s < 90 ? `${Math.round(s)} s` : `${(s / 60).toFixed(1)} min`; }
+function renderDetail(d) {
+  const runs = (d.runs || []).map(r => `<tr><td>${esc(r.host)}</td><td>${r.pid ?? ''}</td><td>${r.workers ?? '–'}</td>
+      <td><span class="st ${r.alive ? 'running' : esc(r.status)}">${r.alive ? 'running' : esc(r.status)}</span></td>
+      <td>${r.started ? new Date(r.started * 1000).toLocaleTimeString() : ''}</td><td>${ago(r.heartbeat)}</td>
+      <td>${r.done ?? 0}/${r.total ?? 0}</td></tr>`).join('');
+  let h = (d.coverage && !(d.runs || []).length) ? '' : `<h4>Runs (one per machine / launch)</h4><table class="small"><tr><th>Host</th><th>PID</th><th>Workers</th><th>State</th>
+           <th>Started</th><th>Heartbeat</th><th>${d.infer ? 'Maps (this run)' : 'Weeks (this run)'}</th></tr>${runs || '<tr><td colspan=7>no run yet</td></tr>'}</table>`;
+  if (d.scenes) {
+    const tot = Object.values(d.scenes).reduce((a, b) => a + b, 0);
+    h += `<h4>Scenes</h4><div class="kv"><span><b>${d.scenes.done || 0}</b> / ${tot} done</span>
+          <span><b>${d.scenes.loading || 0}</b> loading</span><span><b>${d.scenes.failed || 0}</b> failed</span>
+          <span>rate <b>${(d.rate_per_min || 0).toFixed(1)}</b> scenes/min (last 15 min)</span><span>ETA <b>${fmtMin(d.eta_min)}</b></span></div>`;
+  }
+  if (d.weeks) {
+    const legend = Object.entries(WEEK_COLOR).map(([k, c]) => `<span class="sw" style="background:${c}"></span> ${k}`).join(' ')
+      + ' <span class="sw" style="border:1px dashed #999"></span> no scenes';
+    h += `<h4>Weeks per season</h4><div class="meta" style="margin-bottom:4px">${legend} · number = % of AOI cloud-free (S2) / covered (S1)</div><div class="wgrid">`;
+    Object.entries(d.weeks).forEach(([inst, row]) => {
+      h += `<span>${esc(inst)}</span><div class="cells">` + row.map(c => {
+        const tip = [`${inst} w${String(c.w).padStart(2, '0')}: ${c.status}`,
+          c.scenes_total ? `${c.scenes_done ?? (c.status === 'done' ? c.scenes_total : 0)}/${c.scenes_total} scenes` : '',
+          c.valid != null ? `${(100 * c.valid).toFixed(1)}% of AOI valid` : '', c.seconds ? `took ${fmtS(+c.seconds)}` : '',
+          c.host ? `host ${c.host}` : '', c.error ? `error: ${c.error}` : ''].filter(Boolean).join('\n');
+        const lbl = c.status === 'done' && c.valid != null ? Math.round(100 * c.valid)
+          : (c.status === 'running' ? `${c.scenes_done || 0}/${c.scenes_total}` : c.status === 'writing' ? 'W' : c.w);
+        return c.status === 'empty' ? `<span class="cell empty" title="${esc(tip)}">–</span>`
+          : `<span class="cell" style="background:${WEEK_COLOR[c.status] || '#9ca3af'}${c.status === 'running' ? ';width:34px' : ''}" title="${esc(tip)}">${lbl}</span>`;
+      }).join('') + '</div>';
+    });
+    h += '</div>';
+  }
+  if (d.loading && d.loading.length) {
+    h += `<h4>In progress now (${d.loading.length})</h4><table class="small"><tr><th>Scene</th><th>Tile / pass</th><th>Week</th><th>Host</th><th>Elapsed</th></tr>` +
+      d.loading.map(r => `<tr><td>${esc(r.scene)}</td><td>${esc(r.tile || '')}</td><td>${esc(r.week || '')}</td><td>${esc(r.host)}</td><td>${fmtS(r.secs)}</td></tr>`).join('') + '</table>';
+  }
+  if (d.cubes) {
+    h += `<h4>Cubes</h4><table class="small"><tr><th>Season</th><th>Blocks done</th><th>Loading</th><th>Failed</th><th>Complete</th></tr>` +
+      Object.entries(d.cubes).map(([i, c]) => `<tr><td>${i}</td><td>${c.done}</td><td>${c.loading}</td><td>${c.failed}</td><td>${c.complete ? '✔' : ''}</td></tr>`).join('') + '</table>';
+  }
+  if (d.inc) h += renderInc(d.inc);
+  if (d.infer) h += renderInfer(d.infer);
+  if (d.coverage) h += renderCoverage(d.coverage, d.coverage_sensor);
+  if (d.breakdown) h += Object.entries(d.breakdown).map(([k, v]) => `<h4>Scenes per ${esc(k)}</h4><div class="kv">` +
+      Object.entries(v).map(([a, n]) => `<span>${esc(a)} <b>${n}</b></span>`).join('') + '</div>').join('');
+  if (d.failures && d.failures.length) {
+    h += `<h4 style="color:var(--fail)">Failures</h4><table class="small">` +
+      d.failures.map(f => `<tr><td>${esc(f.scene)}</td><td>${esc(f.week)}</td><td>${esc(f.error)}</td></tr>`).join('') + '</table>';
+  }
+  h += `<h4>Log (latest, all machines)</h4><div class="logbox">` + (d.log || []).map(l =>
+    `<span class="lvl-${esc(l.level)}">${esc((l.time || '').slice(11))} ${esc(l.host)} ${esc(l.level)} ${esc(l.msg)}</span>`).join('\n') + '</div>';
+  return h;
+}
+// ---- inference (site maps) ----
+function renderInfer(x) {
+  const col = { done: 'var(--ok, #16a34a)', running: 'var(--accent, #2563eb)', failed: 'var(--fail, #dc2626)', pending: '#9ca3af' };
+  const fam = Object.keys(x.families);
+  let h = `<h4>Site maps</h4><div class="meta">${esc(x.message)}</div>
+    <div class="meta" style="margin:4px 0">cell = maps done per family (${fam.map(f => `<b>${f}</b>: ${esc(x.families[f])}`).join(' · ')});
+    colour = <span style="color:${col.running}">in progress</span> · <span style="color:${col.done}">complete</span> ·
+    <span style="color:${col.failed}">failed</span> · grey = waiting</div>
+    <table class="small"><tr><th>Instance</th>${x.sites.map(s => `<th>${esc(s.replace('site_', '').replace('_', ' '))}</th>`).join('')}</tr>`;
+  Object.entries(x.grid).forEach(([iid, row]) => {
+    h += `<tr><td>${esc(iid)}</td>` + x.sites.map(s => {
+      const c = row[s];
+      const tip = c.status === 'running' ? `running on ${c.host} for ${fmtS(c.since)}` : c.status;
+      return `<td title="${esc(tip)}" style="border-left:4px solid ${col[c.status] || '#9ca3af'}">` +
+        fam.map(f => `${f} ${c[f][0]}/${c[f][1]}`).join('<br>') + (c.status === 'running' ? ' ⟳' : '') + '</td>';
+    }).join('') + '</tr>';
+  });
+  h += '</table>';
+  if (x.recent.length) {
+    h += `<h4>Latest maps</h4><table class="small"><tr><th>Finished</th><th>Instance / site</th><th>Map</th><th>Weeks</th>
+      <th>Held-out OA</th><th>Macro-F1</th><th>Predict time</th></tr>` + x.recent.map(r =>
+      `<tr><td>${ago(r.ended)}</td><td>${esc(r.instance)} / ${esc(r.site.replace('site_', ''))}</td><td>${esc(r.key)}</td>
+       <td>${r.weeks ?? ''}</td><td>${r.oa != null ? (100 * r.oa).toFixed(1) + '%' : ''}</td>
+       <td>${r.f1 != null ? r.f1.toFixed(3) : ''}</td><td>${r.secs != null ? fmtS(r.secs) : ''}</td></tr>`).join('') + '</table>';
+  }
+  if (x.failures.length) h += `<h4 style="color:var(--fail)">Failures</h4><table class="small">` +
+    x.failures.map(f => `<tr><td>${esc(f.unit)}</td><td>${esc(f.host)}</td><td>${esc(f.error)}</td></tr>`).join('') + '</table>';
+  return h;
+}
+// ---- incremental analysis (experiment INC) ----
+const INC_MODELS = [['cnn1d', '1D CNN'], ['cnn1d_lstm', '1D CNN-LSTM'], ['cnn2d', '2D CNN'], ['cnn3d', '3D CNN'],
+                    ['cnn3d_doy', '3D CNN + DoY'], ['random_forest', 'Random Forest']];
+const INC_BANDS = ['NDVI', '+EVI', '+SAVI', '+NDWI', '+VV', '+VH'];
+function viridis(t) {                  // 0..1 -> viridis colour
+  const c = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]];
+  t = Math.max(0, Math.min(1, t)) * (c.length - 1); const i = Math.min(c.length - 2, Math.floor(t)), f = t - i;
+  return `rgb(${c[i].map((v, k) => Math.round(v + f * (c[i + 1][k] - v))).join(',')})`;
+}
+let incSeason = store.get('scc-incseason', 'cool');
+let incSplit = store.get('scc-incsplit', 'val');        // val | test | test_f1
+const INC_SPLITS = [['val', 'validation OA'], ['test', 'test OA'], ['test_f1', 'test macro-F1']];
+function incGrid(x, s) {                                  // grids of the selected score
+  if (incSplit === 'val' || !x.test_grids) return x.grids[s];
+  const t = x.test_grids[s];
+  return { weeks: t.weeks, models: incSplit === 'test_f1' ? t.models_f1 : t.models };
+}
+const incSplitLabel = () => (INC_SPLITS.find(v => v[0] === incSplit) || INC_SPLITS[0])[1];
+const incSplitBtns = () => INC_SPLITS.map(([k, l]) => `<button class="expbtn incsp ${k === incSplit ? 'on' : ''}" data-k="${k}">${l}</button>`).join('');
+function renderInc(x) {
+  const pct = x.total ? Math.round(100 * x.done / x.total) : 0;
+  let h = `<h4>Incremental analysis - ${x.done}/${x.total} runs (${pct}%)</h4><div class="kv">
+      <span>weeks: 1, every ${x.settings.week_stride}${x.settings.week_stride === 2 ? 'nd' : 'th'} week, full season</span>
+      <span>bands: 1 (NDVI) … 6 (+VH), cumulative</span><span>max epochs <b>${x.settings.max_epochs}</b></span>
+      <span>training samples <b>${Math.round(100 * (x.settings.train_fraction ?? 1))}%</b> (stratified subset)</span>
+      <span>ETA <b>${x.eta_hours == null ? '–' : x.eta_hours > 36 ? (x.eta_hours / 24).toFixed(1) + ' days' : x.eta_hours.toFixed(1) + ' h'}</b></span></div>`;
+  h += `<h4>Progress per season x model</h4><table class="small"><tr><th>season</th>${INC_MODELS.map(m => `<th>${m[1]}</th>`).join('')}</tr>` +
+    Object.entries(x.progress).map(([s, ms]) => `<tr><td>${s}</td>${INC_MODELS.map(([k]) => { const p = ms[k];
+      return `<td><div class="bar" style="min-width:60px"><div style="width:${100 * p.done / p.total}%;background:${p.done === p.total ? 'var(--ok)' : 'var(--run)'}"></div></div>${p.done}/${p.total}</td>`; }).join('')}</tr>`).join('') + '</table>';
+  (x.current || []).forEach(c => {
+    const e = c.epochs || [], last = e.at(-1);
+    h += `<h4>Training now: ${esc(c.run_id)} on ${esc(c.host)} (${c.index}/${c.queue_total})</h4>
+      <div class="meta">${last ? `epoch ${last.epoch}/${x.settings.max_epochs}: val OA <b>${(100 * last.val_OA).toFixed(1)}%</b>, macro-F1 <b>${last.val_macro_f1.toFixed(3)}</b>` : 'preparing data (cache / first epoch)…'}</div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:4px">${sparkSVG(e, ['train_loss', 'val_loss'], ['#2563eb', '#dc2626'], 380, 120)}${sparkSVG(e, ['val_OA', 'val_macro_f1'], ['#16a34a', '#a21caf'], 380, 120)}</div>`;
+  });
+  const seasons = Object.keys(x.grids);
+  h += `<h4>${incSplitLabel()[0].toUpperCase() + incSplitLabel().slice(1)} (%) per band count x week count - season
+      ${seasons.map(s => `<button class="expbtn incs ${s === incSeason ? 'on' : ''}" data-s="${s}">${s}</button>`).join('')}
+      &nbsp; ${incSplitBtns()}</h4>
+      <div class="meta" style="margin-bottom:4px">rows: number of bands (cumulative) · columns: number of weeks · colour 0-100 % OA ·
+      <span class="covcell" style="background:#f59e0b;width:12px;height:10px"></span> training now · dashed = not run yet.
+      ${incSplit !== 'val' ? `Test scores: ${x.n_test} of ${x.total} runs evaluated (stage 11); reported only, never used for selection.` : ''}</div><div class="incgrids">`;
+  const g = incGrid(x, incSeason) || incGrid(x, seasons[0]);
+  const vals = Object.values(g.models).flat(2).filter(v => typeof v === 'number');
+  const lo = vals.length ? Math.min(...vals) : 0, hi = vals.length ? Math.max(...vals) : 100;
+  INC_MODELS.forEach(([k, name]) => {
+    const rows = g.models[k];
+    h += `<div class="incgrid"><div class="t">${name}</div><table>` + [5, 4, 3, 2, 1, 0].map(b =>
+      `<tr><td class="lbl">${b + 1} ${INC_BANDS[b]}</td>` + rows[b].map((v, j) => typeof v === 'number'
+        ? `<td style="background:${viridis(hi > lo ? (v - lo) / (hi - lo) : 0.5)};color:${(v - lo) / ((hi - lo) || 1) > 0.6 ? '#000' : '#fff'}" title="${name}, ${b + 1} bands, ${g.weeks[j]} weeks: ${incSplitLabel()} ${v}%">${Math.round(v)}</td>`
+        : v === 'run' ? `<td class="run" title="training now"></td>` : `<td class="pend" title="${b + 1} bands, ${g.weeks[j]} weeks: ${incSplit === 'val' ? 'not run yet' : 'not evaluated yet'}"></td>`).join('') + '</tr>').join('') +
+      `<tr><td class="lbl">weeks</td>${g.weeks.map(w => `<td style="color:var(--muted);border:none">${w}</td>`).join('')}</tr></table></div>`;
+  });
+  h += `</div><div class="meta">colour scale ${lo.toFixed(0)}–${hi.toFixed(0)} % (this season's finished runs)</div>`;
+  if (x.recent && x.recent.length) h += `<h4>Recently finished</h4><table class="small"><tr><th>run</th><th>host</th><th>val OA</th><th>macro-F1</th><th>minutes</th><th>finished</th></tr>` +
+    x.recent.map(r => `<tr><td>${esc(r.run_id)}</td><td>${esc(r.host)}</td><td>${r.val_OA != null ? (100 * r.val_OA).toFixed(1) + '%' : ''}</td>
+      <td>${r.val_macro_f1 != null ? r.val_macro_f1.toFixed(3) : ''}</td><td>${r.minutes ?? ''}</td><td>${esc((r.ended || '').slice(11, 19))}</td></tr>`).join('') + '</table>';
+  if (x.failed && x.failed.length) h += `<h4 style="color:var(--fail)">Failed runs</h4><table class="small">` +
+    x.failed.map(f => `<tr><td>${esc(f.run_id)}</td><td>${esc(f.error)}</td></tr>`).join('') + '</table>';
+  return h;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('.incs');
+  if (b) { incSeason = b.dataset.s; store.set('scc-incseason', incSeason); refreshDetails(); refreshIncTab(); }
+  const sp = e.target.closest && e.target.closest('.incsp');
+  if (sp) { incSplit = sp.dataset.k; store.set('scc-incsplit', incSplit); refreshDetails(); refreshIncTab(); }
+});
+function renderCoverage(cov, sensor) {
+  const all = Object.values(cov).flat().map(c => c.n), hi = Math.max(1, ...all);
+  return `<h4>${sensor === 's2' ? 'Sentinel-2' : 'Sentinel-1'} scenes per week (catalogue)</h4>
+    <div class="meta" style="margin-bottom:4px">number = scenes in the week · colour = scene count · red = no scene (gap, filled later)</div><div class="wgrid">` +
+    Object.entries(cov).map(([i, row]) => `<span>${esc(i)}</span><div class="cells">` + row.map(c =>
+      `<span class="covcell" style="background:${c.n ? viridis(0.15 + 0.85 * c.n / hi) : '#dc2626'};color:${c.n / hi > 0.6 ? '#000' : '#fff'}"
+        title="${esc(i)} week ${c.w}: ${c.n} scenes on ${c.dates} dates">${c.n}</span>`).join('') + '</div>').join('') + '</div>';
+}
+
+// ---- Incremental tab ----
+let incTabBusy = false;
+async function refreshIncTab() {
+  if (incTabBusy) return; incTabBusy = true;
+  try {
+    const d = await fetch('/api/stage_detail/incremental').then(r => r.json());
+    const x = d.inc;
+    if (!x) { document.getElementById('incHead').innerHTML = 'no incremental analysis configured'; return; }
+    const alive = (d.runs || []).filter(r => r.alive);
+    const pct = x.total ? 100 * x.done / x.total : 0;
+    document.getElementById('incHead').innerHTML = `<div class="row"><span class="name">${x.done} / ${x.total} runs</span>
+      <div class="bar"><div style="width:${pct}%;background:${x.done === x.total ? 'var(--ok)' : 'var(--run)'}"></div></div>
+      <span>${pct.toFixed(1)}%</span><span class="st ${alive.length ? 'running' : 'idle'}">${alive.length ? alive.length + ' process' + (alive.length > 1 ? 'es' : '') + ' running' : 'not running'}</span></div>
+      <div class="meta">ETA ${x.eta_hours == null ? '–' : x.eta_hours > 36 ? (x.eta_hours / 24).toFixed(1) + ' days' : x.eta_hours.toFixed(1) + ' h'}
+      · training samples ${Math.round(100 * (x.settings.train_fraction ?? 1))}% (stratified) · max ${x.settings.max_epochs} epochs
+      · weeks 1, every ${x.settings.week_stride}nd week, full season · ${alive.map(r => `${esc(r.host)} pid ${r.pid}`).join(', ')}</div>`;
+    document.getElementById('incBody').innerHTML = renderInc(x) + `<h4>Log (latest)</h4><div class="logbox">` +
+      (d.log || []).map(l => `<span class="lvl-${esc(l.level)}">${esc((l.time || '').slice(11))} ${esc(l.host)} ${esc(l.msg)}</span>`).join('\n') + '</div>';
+    drawIncSurfaces(x);
+    drawIncFigures(x);
+  } catch (e) {
+    document.getElementById('incHead').innerHTML = `<span class="bad">could not load: ${esc(String(e))}</span>`;
+  } finally { incTabBusy = false; }
+}
+function drawIncFigures(x) {
+  const f = x.figures || {}, box = document.getElementById('incFigs');
+  const n = (f.top || []).length + (f.earliness || []).length + (f.per_pair || []).length;
+  if (!n) { box.innerHTML = '<span class="meta">no analysis figures yet - they are written by scripts/14_response_surface.py and ' +
+    'scripts/16_earliness_analysis.py after the test evaluation (stage 11)</span>'; document.getElementById('incFigNote').textContent = ''; return; }
+  document.getElementById('incFigNote').textContent = `${incSeason} season · ${n} figures on disk`;
+  const url = p => '/api/inc/figure/' + p.split('/').map(encodeURIComponent).join('/');
+  const img = (p, w) => `<a href="${url(p)}" target="_blank" title="${esc(p)} (open full size)"><img loading="lazy" src="${url(p)}"
+      style="width:${w};max-width:100%;border:1px solid var(--line);border-radius:6px;background:#fff"></a>`;
+  const re = new RegExp(`_${incSeason}(_macro_f1)?\\.png$`);
+  const season = (f.top || []).filter(p => re.test(p));
+  const order = ['surface3d', 'heatmap', 'curves_weeks', 'curves_bands'];
+  season.sort((a, b) => order.findIndex(o => a.startsWith(o)) - order.findIndex(o => b.startsWith(o)) ||
+    a.includes('macro_f1') - b.includes('macro_f1'));                     // OA first, then macro-F1
+  const pairs = (f.per_pair || []).filter(p => p.startsWith(`per_pair/${incSeason}_`));
+  let h = `<div class="meta" style="margin-bottom:6px">season: ${['cool', 'hot', 'wet'].map(s =>
+      `<button class="expbtn incs ${s === incSeason ? 'on' : ''}" data-s="${s}">${s}</button>`).join('')} · click a figure for full size.
+      Interactive 3D: ${(f.html || []).map(p => `<a href="${url(p)}" target="_blank">${esc(p.replace('surface3d_interactive_', '').replace('.html', ''))}</a>`).join(' · ') || '–'}</div>`;
+  h += `<h4>Response surfaces - ${incSeason} season (overall accuracy, then macro-F1)</h4>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${season.map(p => img(p, '100%')).join('')}</div>`;
+  if (pairs.length) h += `<h4>Per model - ${incSeason} season (3D surface + heatmap)</h4>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">${pairs.map(p => img(p, '100%')).join('')}</div>`;
+  if ((f.earliness || []).length) h += `<h4>Earliness and band count (all seasons)</h4>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${f.earliness.map(p => img(p, '100%')).join('')}</div>`;
+  box.innerHTML = h;
+}
+function drawIncSurfaces(x) {
+  const seasons = Object.keys(x.grids);
+  document.getElementById('incSurfBtns').innerHTML = seasons.map(s =>
+    `<button class="expbtn incs ${s === incSeason ? 'on' : ''}" data-s="${s}">${s}</button>`).join('');
+  document.querySelectorAll('.incSplitBtns').forEach(el => { el.innerHTML = incSplitBtns(); });
+  document.getElementById('incSurfTitle').textContent = `3D response surfaces - ${incSplitLabel()} (%)`;
+  const box = document.getElementById('incSurf');
+  if (typeof Plotly === 'undefined') { box.innerHTML = '<span class="meta">3D plots need plotly.js (CDN not reachable)</span>'; return; }
+  const g = incGrid(x, incSeason) || incGrid(x, seasons[0]);
+  const num = v => (typeof v === 'number' ? v : null);
+  const vals = Object.values(g.models).flat(2).filter(v => typeof v === 'number');
+  const lo = vals.length ? Math.floor(Math.min(...vals) / 5) * 5 : 0, hi = vals.length ? Math.ceil(Math.max(...vals) / 5) * 5 : 100;
+  document.getElementById('incSurfNote').textContent = `${incSeason} season · ${vals.length} of ${6 * 6 * g.weeks.length} pairs finished`;
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches, fg = dark ? '#e5e7eb' : '#1d2330';
+  INC_MODELS.forEach(([k, name], i) => {
+    let div = document.getElementById('incSurf_' + k);
+    if (!div) { div = document.createElement('div'); div.id = 'incSurf_' + k; div.style.height = '340px';
+                div.style.background = 'var(--panel)'; div.style.border = '1px solid var(--line)'; div.style.borderRadius = '8px'; box.appendChild(div); }
+    const rows = g.models[k];                                       // rows = band count 1..6, cols = weeks
+    const z = rows.map(r => r.map(num));
+    const has = z.flat().some(v => v !== null);
+    const pts = []; z.forEach((r, b) => r.forEach((v, j) => { if (v !== null) pts.push([b + 1, g.weeks[j], v]); }));
+    const full = g.weeks.map((w, j) => z.every(r => r[j] !== null) ? j : -1).filter(j => j >= 0);   // complete week columns
+    const data = [
+      { type: 'surface', x: [1, 2, 3, 4, 5, 6], y: full.map(j => g.weeks[j]), z: full.map(j => z.map(r => r[j])), cmin: lo, cmax: hi,
+        colorscale: 'Viridis', showscale: false, connectgaps: false, opacity: 0.95,
+        hovertemplate: `bands %{x}<br>weeks %{y}<br>${incSplitLabel()} %{z:.1f}%<extra></extra>` },
+      { type: 'scatter3d', mode: 'markers', x: pts.map(p => p[0]), y: pts.map(p => p[1]), z: pts.map(p => p[2]),
+        marker: { size: 2.5, color: '#111' }, hoverinfo: 'skip' }];
+    const ax = (t, extra) => ({ title: { text: t, font: { size: 10, color: fg } }, tickfont: { size: 9, color: fg }, ...extra });
+    const layout = { title: { text: name + (has ? (full.length < 2 ? ' - points only (surface needs 2 complete week counts)' : ` - surface over ${full.length} week counts`) : ' - no runs yet'), font: { size: 11, color: fg } }, margin: { l: 0, r: 0, t: 28, b: 0 },
+      paper_bgcolor: 'rgba(0,0,0,0)', showlegend: false, uirevision: k + incSeason,
+      scene: { xaxis: ax('bands', { range: [1, 6], dtick: 1 }), yaxis: ax('weeks', { range: [1, g.weeks.at(-1)] }),
+               zaxis: ax(incSplit === 'test_f1' ? 'F1 %' : 'OA %', { range: [lo, hi] }), camera: { eye: { x: 1.6, y: -1.6, z: 0.9 } }, aspectmode: 'cube' } };
+    Plotly.react(div, data, layout, { displaylogo: false, responsive: true });
+  });
+}
+
+async function refreshDetails() {
+  await Promise.all(Object.keys(openDet).filter(k => openDet[k]).map(async st => {
+    const d = await fetch('/api/stage_detail/' + encodeURIComponent(st)).then(r => r.json());
+    detCache[st] = renderDetail(d);
+    const el = document.querySelector(`details.det[data-stage="${st}"] .detbody`);
+    if (el) el.innerHTML = detCache[st];
+  }));
+}
+function wireDetails() {
+  document.querySelectorAll('details.det').forEach(el => el.ontoggle = () => {
+    openDet[el.dataset.stage] = el.open; store.set('scc-det', openDet); if (el.open) refreshDetails();
+  });
+}
+
+async function refreshPipeline() {
+  const { stages } = await fetch('/api/status').then(r => r.json());
+  const groups = {};
+  stages.forEach(s => (groups[s.group] = groups[s.group] || []).push(s));
+  document.getElementById('stages').innerHTML = Object.entries(groups).map(([g, ss]) => `
+    <div class="group"><h2>${esc(g)}</h2>${ss.map(s => {
+      const pct = s.total ? Math.round(100 * s.done / s.total) : 0;
+      const items = Object.entries(s.items_summary || {}).map(([k, v]) => `${k}: ${v}`).join(' · ');
+      const eta = (!s.detail && s.status === 'running' && s.started && s.done) ?
+        ` · ETA ${Math.round((Date.now() / 1000 - s.started) / s.done * (s.total - s.done) / 60)} min` : '';
+      return `<div class="card"><div class="row"><span class="name">${esc(s.stage)}</span>
+        <div class="bar"><div style="width:${pct}%;background:${STATUS_COLOR[s.status] || '#9ca3af'}"></div></div>
+        <span>${s.done ?? 0}/${s.total ?? 0}</span><span class="st ${esc(s.status)}">${esc(s.status)}</span></div>
+        <div class="meta">${esc(s.message || '')}${s.current ? ' · now: ' + esc(s.current) : ''}${eta}
+        ${s.updated ? ' · updated ' + ago(s.updated) : ''}${items && !s.detail ? '<br>' + esc(items) : ''}</div>
+        ${s.detail ? `<details class="det" data-stage="${esc(s.stage)}" ${openDet[s.stage] ? 'open' : ''}>
+          <summary>details: machines, weeks, scenes in progress, log</summary><div class="detbody">${detCache[s.stage] || 'loading…'}</div></details>` : ''}</div>`;
+    }).join('')}</div>`).join('');
+  wireDetails();
+  refreshDetails();
+}
+
+// ---------- splits ----------
+async function refreshSplits() {
+  const { rows, audit } = await fetch('/api/splits').then(r => r.json());
+  if (!audit) { document.getElementById('splitview').innerHTML = '<p>No split yet.</p>'; return; }
+  const checks = Object.entries(audit.checks).map(([k, v]) =>
+    `<tr><td>${k.replace(/_/g, ' ')}</td><td></td><td class="${v ? 'ok' : 'bad'}">${v ? 'PASS' : 'FAIL'}</td></tr>`).join('');
+  const insts = [...new Set(rows.map(r => r.instance))];
+  const classes = [...new Set(rows.map(r => r.class))];
+  const tbl = insts.map(sid => {
+    const body = classes.map(c => {
+      const g = rows.filter(r => r.instance === sid && r.class === c);
+      const px = p => +(g.find(r => r.partition === p) || {}).pixels || 0;
+      const pa = p => +(g.find(r => r.partition === p) || {}).parcels || 0;
+      const tot = px('train') + px('val') + px('test');
+      const pct = p => tot ? (100 * px(p) / tot).toFixed(1) + '%' : '–';
+      return `<tr><td>${esc(c)}</td><td>${(tot / 1e4).toFixed(1)} km²</td><td>${pct('train')}</td><td>${pct('val')}</td><td>${pct('test')}</td>
+              <td>${pa('train')}/${pa('val')}/${pa('test')}</td></tr>`;
+    }).join('');
+    return `<h3>${sid}</h3><table><tr><th>Class</th><th>Labelled</th><th>Train</th><th>Val</th><th>Test</th><th>Parcels t/v/t</th></tr>${body}</table>`;
+  }).join('');
+  const c = audit.config || {};
+  document.getElementById('splitview').innerHTML = `
+    <div class="group"><h2>Leakage audit</h2><table><tr><th>Check</th><th></th><th>Result</th></tr>${checks}</table>
+    <p class="meta">blocks ${c.block_size_m} m · gap ${c.gap_m} m · patch ${c.patch_size}×${c.patch_size} ·
+      blocks per partition ${esc(JSON.stringify(c.blocks_per_partition))} · objective ${(+c.objective_initial).toExponential(2)} → ${(+c.objective_final).toExponential(2)}</p></div>
+    <div class="group"><h2>Class shares per partition (target 70 / 15 / 15)</h2>${tbl}</div>`;
+}
+
+
+// ---------- training ----------
+let trExp = store.get('scc-trexp', 'A'), trCell = store.get('scc-trcell', null), trRunId = store.get('scc-trrun', null);
+function sparkSVG(eps, keys, colors, w = 520, h = 150) {
+  if (!eps || !eps.length) return '<span class="meta">no epochs yet</span>';
+  const xs = eps.map(e => e.epoch), pad = 28;
+  const vals = keys.flatMap(k => eps.map(e => e[k])).filter(v => v != null);
+  let lo = Math.min(...vals), hi = Math.max(...vals); if (hi - lo < 1e-6) { hi += 0.05; lo -= 0.05; }
+  const X = x => pad + (x - Math.min(...xs)) / Math.max(1, Math.max(...xs) - Math.min(...xs)) * (w - pad - 8);
+  const Y = v => h - 18 - (v - lo) / (hi - lo) * (h - 30);
+  let svg = `<svg width="${w}" height="${h}" style="background:var(--bg);border-radius:6px">`;
+  [lo, (lo + hi) / 2, hi].forEach(v => svg += `<text x="2" y="${Y(v) + 3}" font-size="9" fill="currentColor">${v.toFixed(2)}</text><line x1="${pad}" x2="${w - 8}" y1="${Y(v)}" y2="${Y(v)}" stroke="#8884" stroke-width="0.5"/>`);
+  keys.forEach((k, i) => { const pts = eps.filter(e => e[k] != null).map(e => `${X(e.epoch)},${Y(e[k])}`).join(' ');
+    svg += `<polyline fill="none" stroke="${colors[i]}" stroke-width="1.6" points="${pts}"/>`;
+    svg += `<text x="${pad + 4 + i * 110}" y="11" font-size="10" fill="${colors[i]}">■ ${k}</text>`; });
+  svg += `<text x="${w - 60}" y="${h - 3}" font-size="9" fill="currentColor">epoch ${Math.max(...xs)}</text></svg>`;
+  return svg;
+}
+async function refreshTraining() {
+  const d = await fetch('/api/training/summary?experiment=' + trExp).then(r => r.json());
+  document.getElementById('trExps').innerHTML = d.experiments.map(e => {
+    const pct = e.total ? Math.round(100 * e.done / e.total) : 0;
+    return `<div class="card"><div class="row"><span class="name">Experiment ${e.experiment}</span>
+      <div class="bar"><div style="width:${pct}%;background:${e.done === e.total ? 'var(--ok)' : 'var(--run)'}"></div></div>
+      <span>${e.done}/${e.total}</span>${e.failed ? `<span class="st failed">${e.failed} failed</span>` : ''}</div></div>`; }).join('');
+  document.getElementById('trEta').innerHTML = `${d.alive ? '<b style="color:var(--ok)">training process running</b>' : '<b style="color:var(--fail)">no training process running</b>'}
+    · ${d.n_remaining_trainings} trainings left · ETA ≈ ${d.eta_hours.toFixed(1)} h (from measured run times; reused configurations excluded)`;
+  const curCard = c => `<div style="margin-bottom:10px"><b>${esc(c.run_id)}</b> · <b>${esc(c.host)}</b> · run ${c.index}/${c.queue_total} · started ${esc((c.started || '').slice(11))}
+      · ${c.epochs.length ? `epoch ${c.epochs.at(-1).epoch}: val OA <b>${c.epochs.at(-1).val_OA.toFixed(3)}</b>, macro-F1 <b>${c.epochs.at(-1).val_macro_f1.toFixed(3)}</b>, best macro-F1 ${Math.max(...c.epochs.map(e => e.val_macro_f1)).toFixed(3)}` : 'preparing data (cache / first epoch)…'}
+      <div style="display:flex;gap:12px;margin-top:6px;flex-wrap:wrap">${sparkSVG(c.epochs, ['train_loss', 'val_loss'], ['#2563eb', '#dc2626'], 420)}${sparkSVG(c.epochs, ['val_OA', 'val_macro_f1'], ['#16a34a', '#a21caf'], 420)}</div></div>`;
+  const mach = (d.machines || []).map(m => `<tr><td>${esc(m.host)}</td><td>${m.pid}</td><td>${esc((m.seasons || ['all']).join(', '))}${m.class_weighting ? ' (class-weighted)' : ''}</td>
+      <td><span class="st ${m.alive ? 'running' : 'idle'}">${m.alive ? 'running' : 'stopped'}</span></td><td>${m.done ?? 0}/${m.total ?? 0}</td><td>${ago(m.heartbeat)}</td></tr>`).join('');
+  document.getElementById('trCurrent').innerHTML = (d.currents && d.currents.length ? d.currents.map(curCard).join('') : '<span class="meta">no run in progress</span>')
+    + (mach ? `<table class="small" style="margin-top:6px"><tr><th>machine</th><th>pid</th><th>seasons</th><th>state</th><th>queue done</th><th>heartbeat</th></tr>${mach}</table>` : '');
+  document.getElementById('trExpBtns').innerHTML = d.experiments.map(e => `<button class="expbtn ${e.experiment === trExp ? 'on' : ''}" data-e="${e.experiment}">Exp ${e.experiment}</button>`).join('');
+  document.querySelectorAll('.expbtn').forEach(b => b.onclick = () => { trExp = b.dataset.e; store.set('scc-trexp', trExp); trCell = null; store.set('scc-trcell', null); refreshTraining(); });
+  const models = [...new Set(d.grid.map(g => g.model))], seasons = ['cool', 'hot', 'wet'];
+  const get = (m, s) => d.grid.find(g => g.model === m && g.season === s);
+  document.getElementById('trGrid').innerHTML = `<table class="tgrid"><tr><th>model</th>${seasons.map(s => `<th>${s}</th>`).join('')}</tr>` +
+    models.map(m => `<tr><td>${m}</td>${seasons.map(s => { const g = get(m, s); if (!g) return '<td>–</td>';
+      const st = g.failed ? 'failed' : g.running ? 'running' : g.done === g.total ? 'done' : g.done ? 'partial' : g.interrupted ? 'interrupted' : 'pending';
+      const sc = g.mean_oa != null ? `OA ${g.mean_oa.toFixed(3)} · F1 ${g.mean_f1.toFixed(3)}` : st;
+      return `<td data-m="${m}" data-s="${s}"><div class="tcell ${st}">${g.done}/${g.total} runs<br>${sc}</div></td>`; }).join('')}</tr>`).join('') + '</table>';
+  document.querySelectorAll('.tgrid td[data-m]').forEach(td => td.onclick = () => { trCell = { m: td.dataset.m, s: td.dataset.s }; store.set('scc-trcell', trCell); refreshCell(); });
+  document.getElementById('trLog').innerHTML = d.log.map(l => `<span class="lvl-${esc(l.level)}">${esc((l.time || '').slice(11))} ${esc(l.host)} ${esc(l.msg)}</span>`).join('\n');
+  const lb = document.getElementById('trLog'); lb.scrollTop = lb.scrollHeight;
+  if (trCell) refreshCell(); if (trRunId) refreshRun();
+}
+async function refreshCell() {
+  const d = await fetch(`/api/training/cell?experiment=${trExp}&model=${trCell.m}&season=${trCell.s}`).then(r => r.json());
+  document.getElementById('trCellBox').style.display = '';
+  document.getElementById('trCellTitle').textContent = `Experiment ${trExp} · ${trCell.m} · ${trCell.s} (${d.runs.length} runs)`;
+  document.getElementById('trCell').innerHTML = `<table class="small"><tr><th>run</th><th>T'</th><th>bands</th><th>variant</th><th>status</th><th>epochs</th><th>val OA</th><th>val macro-F1</th><th>note</th></tr>` +
+    d.runs.map(r => `<tr class="clickable" data-r="${r.run_id}"><td>${esc(r.run_id)}</td><td>${r.T}</td><td>${r.bands.join(',')}</td><td>${esc(r.variant)}</td>
+      <td><span class="st ${r.status === 'done' ? 'done' : r.status === 'running' ? 'running' : r.status === 'failed' ? 'failed' : 'pending'}">${r.status}</span></td><td>${r.epochs || ''}</td>
+      <td>${r.val_oa != null ? r.val_oa.toFixed(3) : ''}</td><td>${r.val_f1 != null ? r.val_f1.toFixed(3) : ''}</td><td>${r.reused_from ? 'same as ' + esc(r.reused_from) : ''}</td></tr>`).join('') + '</table>';
+  document.querySelectorAll('#trCell tr.clickable').forEach(tr => tr.onclick = () => { trRunId = tr.dataset.r; store.set('scc-trrun', trRunId); refreshRun(); });
+}
+async function refreshRun() {
+  const d = await fetch('/api/training/run/' + encodeURIComponent(trRunId)).then(r => r.json());
+  document.getElementById('trRunBox').style.display = '';
+  document.getElementById('trRunTitle').textContent = `Run ${d.run_id}` + (d.artifact_run !== d.run_id ? ` (reuses ${d.artifact_run})` : '');
+  const eps = d.log.epochs || [], res = d.result;
+  const sel = document.getElementById('trArtSel'); const keep = sel ? sel.value : null;
+  const opts = d.artifacts.map(a => `<option value="${a.path}" ${a.path === keep ? 'selected' : ''}>${a.name}</option>`).join('');
+  const cur = keep && d.artifacts.some(a => a.path === keep) ? keep : (d.artifacts.at(-1) || {}).path;
+  document.getElementById('trRun').innerHTML = `<div class="meta">${esc(d.log.status || (res ? 'done' : 'pending'))} · ${eps.length} epochs logged
+      ${res ? ` · best epoch ${res.best_epoch ?? '–'} · val OA <b>${(+res.val_overall_accuracy).toFixed(4)}</b> · macro-F1 <b>${(+res.val_macro_f1).toFixed(4)}</b> · ${(res.wall_seconds / 60).toFixed(1)} min · ${res.n_params} params` : ''}
+      ${d.log.early_stop ? ' · ' + esc(d.log.early_stop) : ''}</div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin:6px 0">${sparkSVG(eps, ['train_loss', 'val_loss'], ['#2563eb', '#dc2626'], 420)}${sparkSVG(eps, ['val_OA', 'val_macro_f1'], ['#16a34a', '#a21caf'], 420)}</div>
+    ${d.artifacts.length ? `<label>MLflow artifacts: <select id="trArtSel">${opts}</select></label>
+      <div class="imgrow" style="margin-top:6px"><img src="/api/training/image/${encodeURIComponent(d.artifact_run)}/${cur}/confusion_matrix_val.png?t=${Date.now() / 60000 | 0}">
+      <img src="/api/training/image/${encodeURIComponent(d.artifact_run)}/${cur}/prediction_preview.png?t=${Date.now() / 60000 | 0}"></div>` : '<span class="meta">artifacts appear at epoch 10, 20, … and for the best checkpoint</span>'}`;
+  const s2 = document.getElementById('trArtSel'); if (s2) s2.onchange = refreshRun;
+}
+
+
+// ---------- predictions ----------
+const pmap = L.map('pmap').setView([14.5, 99.85], 9);
+const pBasemaps = {
+  esri: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+                    { maxZoom: 19, attribution: 'Esri World Imagery' }),
+  osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }),
+  none: null };
+let pBase = null;
+const pBmSel = document.getElementById('pBasemap');
+function setPBase(k) { if (pBase) pmap.removeLayer(pBase); pBase = pBasemaps[k]; if (pBase) pBase.addTo(pmap); store.set('scc-pbase', k); }
+pBmSel.value = store.get('scc-pbase', 'esri'); setPBase(pBmSel.value); pBmSel.onchange = () => setPBase(pBmSel.value);
+pmap.createPane('refPane'); pmap.getPane('refPane').style.zIndex = 450;      // reference above predictions
+pmap.createPane('partPane'); pmap.getPane('partPane').style.zIndex = 460;    // outlines on top
+const P = { inst: store.get('scc-pinst', null), site: store.get('scc-psite', null), mode: store.get('scc-pmode', 'A'), on: [],
+            fam: {}, data: null, model: {}, ref: {}, part: {}, boxes: L.layerGroup().addTo(pmap), fitted: false, legend: false };
+// layers switched on are remembered per mode: Experiment A maps | early- vs full-season pairs
+const onKey = () => P.mode === 'A' ? 'scc-pon' : 'scc-pon-evf';
+const saveOn = () => store.set(onKey(), P.on);
+P.on = store.get(onKey(), P.mode === 'A' ? ['cnn2d'] : []);
+const inMode = m => (m.family === 'A') === (P.mode === 'A');
+const pEl = id => document.getElementById(id);
+const pKind = () => document.querySelector('input[name=pkind]:checked').value;
+document.querySelector(`input[name=pkind][value="${store.get('scc-pkind', 'orig')}"]`).checked = true;
+pEl('pOpacity').value = store.get('scc-pop', 0.9);
+const swipeLine = document.createElement('div');
+swipeLine.id = 'swipe-line';
+pmap.getContainer().appendChild(swipeLine);
+const bnds = b => [[b.south, b.west], [b.north, b.east]];
+const pngUrl = (site, name, t) => `/predictions/png/${P.inst}/${encodeURIComponent(site)}/${encodeURIComponent(name)}.png?t=${Math.round(t || 0)}`;
+const fmt = (v, d = 3) => v == null || v !== v ? '–' : (+v).toFixed(d);
+
+async function refreshPredictions() {
+  if (document.querySelector('.tab.active').dataset.view !== 'predview') return;
+  const d = await fetch('/api/predictions' + (P.inst ? '?instance=' + P.inst : '')).then(r => r.json());
+  P.data = d; P.inst = d.instance;
+  // early- vs full-season maps exist only for the configured instances (2023): jump to the same season there
+  if (P.mode === 'evf' && !d.sites.some(s => (s.pairs || []).length)) {
+    const alt = d.instances.find(i => i !== P.inst && i.split('_')[0] === P.inst.split('_')[0] && i.endsWith('2023'));
+    if (alt) { P.inst = alt; store.set('scc-pinst', alt); return refreshPredictions(); }
+  }
+  const sel = pEl('pInst');
+  if (sel.options.length !== d.instances.length) sel.innerHTML = d.instances.map(i => `<option>${i}</option>`).join('');
+  sel.value = P.inst;
+  if (!P.site || !d.sites.some(s => s.name === P.site)) P.site = d.sites[0] && d.sites[0].name;
+  if (!P.legend) {
+    const lg = await fetch('/api/legend').then(r => r.json());
+    pEl('pLegend').innerHTML = lg.map(c => `<span><span class="sw" style="background:${c.color}"></span>${esc(c.name)}</span>`).join('');
+    P.legend = true;
+  }
+  pEl('pSites').innerHTML = d.sites.map(s => `<button class="sitebtn ${s.name === P.site ? 'on' : ''}" data-s="${s.name}">
+    ${esc(s.name.replace('site_', '').replace(/_/g, ' '))}${s.running ? ' ⏳' : ''} <span class="meta">${s.models.filter(inMode).length}</span></button>`).join('');
+  document.querySelectorAll('.sitebtn').forEach(b => b.onclick = () => { P.site = b.dataset.s; store.set('scc-psite', P.site); zoomSite(); refreshPredictions(); });
+  P.fam = {}; d.sites.forEach(s => s.models.forEach(m => P.fam[m.key] = m.family));
+  document.querySelectorAll('.pmode button').forEach(b => b.classList.toggle('on', b.dataset.m === P.mode));
+  const cur = d.sites.find(s => s.name === P.site) || {};
+  const si = cur.site;
+  pEl('pSiteInfo').innerHTML = si ? `${(si.size / 100).toFixed(0)} km × ${(si.size / 100).toFixed(0)} km · valid ${(100 * si.valid_fraction).toFixed(1)}% ·
+      held-out labelled px <b>${si.n_heldout_labelled.toLocaleString()}</b>` : '<span class="meta">not predicted yet</span>';
+  drawSiteBoxes();
+  if (!P.fitted && d.sites.some(s => s.bounds)) { zoomSite(); P.fitted = true; }
+  const keys = [...new Set(d.sites.flatMap(s => s.models.filter(inMode).map(m => m.key)))];
+  if (keys.length && !P.on.some(k => keys.includes(k))) {
+    if (P.mode === 'A') P.on = [keys.includes('cnn2d') ? 'cnn2d' : keys[0]];
+    else {                                                   // default pair: 2D CNN full + early
+      const pr = (cur.pairs || []).find(p => p.base === 'cnn2d') || (cur.pairs || [])[0];
+      P.on = pr ? [pr.full, pr.early].filter(Boolean) : [];
+    }
+    saveOn();
+  }
+  renderModels(cur);
+  syncPredLayers();
+}
+
+function drawSiteBoxes() {
+  P.boxes.clearLayers();
+  if (!pEl('pSiteBox').checked) return;
+  P.data.sites.filter(s => s.bounds).forEach(s => L.rectangle(bnds(s.bounds), { color: s.name === P.site ? '#f59e0b' : '#a21caf',
+    weight: 2, fill: false, dashArray: '6 4', interactive: false }).addTo(P.boxes));
+}
+
+function zoomSite() {
+  const s = P.data && P.data.sites.find(x => x.name === P.site);
+  if (s && s.bounds) pmap.fitBounds(bnds(s.bounds), { padding: [10, 10] });
+}
+
+function renderModels(site) {
+  if (P.mode === 'evf') return renderPairs(site);
+  pEl('pModeNote').textContent = '';
+  const lg = {}; (P.legendData || []).forEach(c => lg[c.name] = c.color);
+  const keys = [...new Set(P.data.sites.flatMap(s => s.models.filter(inMode).map(m => m.key)))];
+  pEl('pModelsNote').textContent = `${keys.length} model(s) · metrics for ${(site.name || '').replace('site_', '')}`;
+  pEl('pModels').innerHTML = keys.map(k => {
+    const m = (site.models || []).find(x => x.key === k);
+    const nSites = P.data.sites.filter(s => s.models.some(x => x.key === k)).length;
+    const area = m && m.area ? Object.entries(m.area).map(([c, v]) => `<div title="${esc(c)} ${(100 * v).toFixed(1)}%"
+        style="width:${100 * v}%;background:${lg[c] || '#888'}"></div>`).join('') : '';
+    return `<div class="pmodel ${P.on.includes(k) ? 'layer-on' : ''}" data-k="${k}"><div class="r1">
+      <label class="switch"><input type="checkbox" ${P.on.includes(k) ? 'checked' : ''}><span class="slider"></span></label>
+      <b>${esc(k)}</b><span class="meta">${nSites}/${P.data.sites.length} sites</span></div>
+      ${m ? `<div class="mt">T'=${m.T} · mean max-prob ${fmt(m.pmax, 2)} · ${fmt(m.secs, 0)} s</div>
+        <div class="abar" title="predicted area shares (original map)">${area}</div>` : '<div class="mt">not predicted for this site yet</div>'}</div>`;
+  }).join('') || '<span class="meta">no predictions yet for this season instance</span>';
+  document.querySelectorAll('.pmodel input').forEach(cb => cb.onchange = () => {
+    const k = cb.closest('.pmodel').dataset.k;
+    P.on = P.on.filter(x => x !== k); if (cb.checked) P.on.push(k);
+    saveOn(); renderModels(site); syncPredLayers();
+  });
+}
+
+function renderPairs(site) {
+  const bases = [...new Set(P.data.sites.flatMap(s => (s.pairs || []).map(p => p.base)))];
+  pEl('pModelsNote').textContent = `${bases.length} model pair(s) · metrics for ${(site.name || '').replace('site_', '')}`;
+  pEl('pModeNote').innerHTML = `Both maps of a pair come from incremental-analysis models (25 % training subset, ≤ 10 epochs), crop year 2023.
+    Full = all 6 bands, full season; early = the earliest week (with its fewest bands) whose validation OA reaches 75 % (models that never reach it: their optimum).
+    Scores: held-out pixels, known classes, crop-constrained map; Δ = early − full. <b>compare</b> shows only that pair with an early | full swipe.`;
+  const pp = v => v == null ? '–' : `<span class="${v < 0 ? 'dn' : 'up'}">${v > 0 ? '+' : ''}${(100 * v).toFixed(1)} pp</span>`;
+  const row = (k, lab, m) => !k ? `<div class="r2"><span class="lab">${lab}</span><span class="mt">not predicted</span></div>` :
+    `<div class="r2" data-k="${k}"><label class="switch"><input type="checkbox" ${P.on.includes(k) ? 'checked' : ''}><span class="slider"></span></label>
+     <span class="lab">${lab}</span>${m ? `<span class="mt">OA <b>${fmt(m.oa_known)}</b> · F1 <b>${fmt(m.macro_f1_known)}</b> · Corn <b>${fmt(m.f1 && m.f1.Corn, 2)}</b></span>`
+                                         : '<span class="mt">not predicted for this site</span>'}</div>`;
+  pEl('pModels').innerHTML = bases.map(b => {
+    const pr = (site.pairs || []).find(p => p.base === b);
+    if (!pr) return `<div class="pmodel ppair"><div class="r1"><b>${esc(b)}</b></div><div class="mt">not predicted for this site yet</div></div>`;
+    const mf = (site.models || []).find(m => m.key === pr.full), me = (site.models || []).find(m => m.key === pr.early);
+    const on = [pr.full, pr.early].some(k => P.on.includes(k));
+    return `<div class="pmodel ppair ${on ? 'layer-on' : ''}" data-b="${b}"><div class="r1"><b>${esc(pr.label)}</b>
+      <span class="mt">ΔOA ${pp(pr.d_oa)} · same class <b>${pr.agreement == null ? '–' : (100 * pr.agreement).toFixed(0) + '%'}</b></span>
+      <button class="cmp" title="show only this pair, early-season map left of the swipe line">compare</button></div>
+      ${row(pr.full, `Full · ${pr.weeks_full} wk`, mf)}
+      ${row(pr.early, `Early · ${pr.weeks_early} wk${pr.early_date ? ' (to ' + pr.early_date + ')' : ''}`, me)}</div>`;
+  }).join('') || '<span class="meta">no early- / full-season maps for this season instance</span>';
+  document.querySelectorAll('.ppair .r2 input').forEach(cb => cb.onchange = () => {
+    const k = cb.closest('.r2').dataset.k;
+    P.on = P.on.filter(x => x !== k); if (cb.checked) P.on.push(k);
+    saveOn(); renderPairs(site); syncPredLayers();
+  });
+  document.querySelectorAll('.ppair .cmp').forEach(btn => btn.onclick = () => {
+    const pr = site.pairs.find(p => p.base === btn.closest('.ppair').dataset.b);
+    P.on = [pr.full, pr.early].filter(Boolean); saveOn();
+    pEl('pSwipe').checked = true; pEl('pSwipeWhat').value = 'early'; store.set('scc-pswipe', 'early');
+    renderPairs(site); syncPredLayers();
+  });
+}
+fetch('/api/legend').then(r => r.json()).then(l => P.legendData = l);
+
+function syncPredLayers() {
+  if (!P.data) return;
+  const kind = pKind(), op = +pEl('pOpacity').value;
+  pEl('pContLegend').style.display = (kind === 'pmax' || kind === 'margin') ? '' : 'none';
+  const want = {};
+  P.data.sites.forEach(s => s.bounds && s.models.forEach(m => {
+    if (inMode(m) && P.on.includes(m.key) && m.kinds.includes(kind)) want[`${P.inst}|${s.name}|${m.key}|${kind}|${Math.round(m.updated)}`] = { s, m };
+  }));
+  for (const id of Object.keys(P.model)) if (!(id in want)) { pmap.removeLayer(P.model[id]); delete P.model[id]; }
+  for (const [id, { s, m }] of Object.entries(want)) {
+    if (!P.model[id]) P.model[id] = L.imageOverlay(pngUrl(s.name, `${m.key}__${kind}`, m.updated), bnds(s.bounds),
+                                                   { opacity: op, interactive: false }).addTo(pmap);
+    P.model[id].setOpacity(op);
+  }
+  P.on.forEach(k => Object.entries(P.model).forEach(([id, l]) => id.split('|')[2] === k && l.bringToFront()));
+  if (pEl('pSwipeWhat').value === 'early')                // early-season maps above the full-season maps for the swipe
+    Object.entries(P.model).forEach(([id, l]) => P.fam[id.split('|')[2]] === 'early' && l.bringToFront());
+  // reference + partition per site
+  const showRef = pEl('pRef').checked, showPart = pEl('pPart').checked;
+  const sync = (store_, flag, name, pane, op_) => {
+    const want2 = {};
+    P.data.sites.forEach(s => { if (flag && s.bounds && s[name]) want2[`${P.inst}|${s.name}`] = s; });
+    for (const id of Object.keys(store_)) if (!(id in want2)) { pmap.removeLayer(store_[id]); delete store_[id]; }
+    for (const [id, s] of Object.entries(want2)) {
+      if (!store_[id]) store_[id] = L.imageOverlay(pngUrl(s.name, name, 0), bnds(s.bounds), { pane, interactive: false }).addTo(pmap);
+      store_[id].setOpacity(op_);
+    }
+  };
+  sync(P.ref, showRef, 'reference', 'refPane', +pEl('pRefOp').value);
+  sync(P.part, showPart, 'partition', 'partPane', 1);
+  applySwipe();
+}
+
+function applySwipe() {
+  const early = pEl('pSwipeWhat').value === 'early';
+  [...Object.values(P.ref), ...Object.values(P.model)].forEach(l => { const e = l.getElement(); if (e) e.style.clipPath = 'none'; });
+  const imgs = (early ? Object.entries(P.model).filter(([id]) => P.fam[id.split('|')[2]] === 'early').map(([, l]) => l)
+                      : Object.values(P.ref)).map(l => l.getElement()).filter(Boolean);
+  const on = pEl('pSwipe').checked && (early || pEl('pRef').checked) && imgs.length;
+  swipeLine.innerHTML = early ? '<span style="right:8px">early season</span><span style="left:8px">full season</span>'
+                              : '<span style="right:8px">reference</span><span style="left:8px">prediction</span>';
+  const mapRect = pmap.getContainer().getBoundingClientRect();
+  const xLine = mapRect.left + (+pEl('pSwipePos').value / 100) * mapRect.width;
+  imgs.forEach(img => {
+    if (!on) { img.style.clipPath = 'none'; return; }
+    const r = img.getBoundingClientRect();
+    const clipRight = Math.max(0, r.right - xLine) * (img.offsetWidth / Math.max(r.width, 1));
+    img.style.clipPath = `inset(0px ${clipRight}px 0px 0px)`;           // reference / early map only left of the line
+  });
+  swipeLine.style.left = `${(+pEl('pSwipePos').value / 100) * mapRect.width}px`;
+  swipeLine.style.display = on ? 'block' : 'none';
+}
+
+pEl('pInst').onchange = () => { P.inst = pEl('pInst').value; store.set('scc-pinst', P.inst); refreshPredictions(); };
+document.querySelectorAll('input[name=pkind]').forEach(r => r.onchange = () => { store.set('scc-pkind', pKind()); syncPredLayers(); });
+pEl('pOpacity').oninput = () => { store.set('scc-pop', +pEl('pOpacity').value); syncPredLayers(); };
+['pRef', 'pPart', 'pRefOp'].forEach(id => pEl(id)[id === 'pRefOp' ? 'oninput' : 'onchange'] = syncPredLayers);
+pEl('pSiteBox').onchange = drawSiteBoxes;
+pEl('pSwipe').onchange = applySwipe; pEl('pSwipePos').oninput = applySwipe;
+pEl('pSwipeWhat').value = store.get('scc-pswipe', 'ref');
+pEl('pSwipeWhat').onchange = () => { store.set('scc-pswipe', pEl('pSwipeWhat').value); syncPredLayers(); };
+document.querySelectorAll('.pmode button').forEach(b => b.onclick = () => {
+  if (b.dataset.m === P.mode) return;
+  saveOn(); P.mode = b.dataset.m; store.set('scc-pmode', P.mode);
+  P.on = store.get(onKey(), P.mode === 'A' ? ['cnn2d'] : []);
+  pEl('pSwipeWhat').value = P.mode === 'evf' ? 'early' : 'ref'; store.set('scc-pswipe', pEl('pSwipeWhat').value);
+  refreshPredictions();
+});
+pmap.on('move zoom zoomend resize viewreset', applySwipe);
+
+// ---------- basin ----------
+const bmap = L.map('bmap').setView([14.5, 99.85], 8);
+const bBasemaps = {
+  esri: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+                    { maxZoom: 19, attribution: 'Esri World Imagery' }),
+  osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }),
+  none: null };
+let bBase = null;
+const bEl = id => document.getElementById(id);
+function setBBase(k) { if (bBase) bmap.removeLayer(bBase); bBase = bBasemaps[k]; if (bBase) bBase.addTo(bmap); store.set('scc-bbase', k); }
+bEl('bBasemap').value = store.get('scc-bbase', 'esri'); setBBase(bEl('bBasemap').value);
+bEl('bBasemap').onchange = () => setBBase(bEl('bBasemap').value);
+const B = { inst: store.get('scc-binst', null), model: store.get('scc-bmodel', 'cnn2d'), data: null, layer: null, layerKey: '',
+            aoi: null, fitted: false, ref: null, refKey: '' };
+bmap.createPane('bRefPane'); bmap.getPane('bRefPane').style.zIndex = 450;   // ground truth above the prediction
+bEl('bRef').checked = store.get('scc-bref', false);
+bEl('bRef').onchange = () => { store.set('scc-bref', bEl('bRef').checked); drawBasinRef(); };
+bEl('bRefOp').oninput = () => { if (B.ref) B.ref.setOpacity(+bEl('bRefOp').value); };
+fetch('/api/layers/aoi').then(r => r.json()).then(g => {
+  B.aoi = L.geoJSON(g, { style: { color: '#facc15', weight: 2, fill: false }, interactive: false });
+  if (bEl('bAoi').checked) B.aoi.addTo(bmap);
+});
+bEl('bAoi').onchange = () => { if (B.aoi) (bEl('bAoi').checked ? B.aoi.addTo(bmap) : bmap.removeLayer(B.aoi)); };
+bEl('bOpacity').oninput = () => { if (B.layer) B.layer.setOpacity(+bEl('bOpacity').value); };
+document.querySelectorAll('input[name=bkind]').forEach(r => r.onchange = () => drawBasin(true));
+bEl('bInst').onchange = () => { B.inst = bEl('bInst').value; store.set('scc-binst', B.inst); renderBasin(); drawBasin(true); drawBasinRef(); };
+async function drawBasinRef() {
+  if (!bEl('bRef').checked || !B.inst) { if (B.ref) { bmap.removeLayer(B.ref); B.ref = null; B.refKey = ''; } return; }
+  if (B.ref && B.refKey === B.inst) return;
+  const ov = await fetch(`/api/basin/overlay/${encodeURIComponent(B.inst)}/reference/ref`).then(r => r.json());
+  if (B.ref) bmap.removeLayer(B.ref);
+  B.ref = L.imageOverlay(`${ov.png}?v=${encodeURIComponent(B.inst)}`, ov.bounds,
+                         { pane: 'bRefPane', opacity: +bEl('bRefOp').value, interactive: false }).addTo(bmap);
+  B.refKey = B.inst;
+}
+const BNAMES = { cnn1d: '1D CNN', cnn1d_lstm: '1D CNN-LSTM', cnn2d: '2D CNN', cnn3d: '3D CNN', cnn3d_doy: '3D CNN + DoY',
+                 random_forest: 'Random Forest' };
+let bBusy = false;
+async function refreshBasin() {
+  if (bBusy) return; bBusy = true;
+  try {
+    B.data = await fetch('/api/basin').then(r => r.json());
+    const insts = B.data.instances.map(i => i.instance);
+    if (!insts.length) { bEl('bModels').innerHTML = '<span class="meta">no basin predictions yet</span>'; return; }
+    if (!insts.includes(B.inst)) B.inst = insts[0];
+    bEl('bInst').innerHTML = insts.map(i => `<option ${i === B.inst ? 'selected' : ''}>${esc(i)}</option>`).join('');
+    bEl('bLegend').innerHTML = B.data.legend.map(c => `<span><span class="sw" style="background:${c.color}"></span>${esc(c.name)}</span>`).join('');
+    renderBasin(); await drawBasin(false); await drawBasinRef();
+  } catch (e) { bEl('bModels').innerHTML = `<span class="bad">could not load: ${esc(String(e))}</span>`; }
+  finally { bBusy = false; }
+}
+function renderBasin() {
+  const I = (B.data?.instances || []).find(i => i.instance === B.inst); if (!I) return;
+  const col = Object.fromEntries(B.data.legend.map(c => [c.name, c.color]));
+  const done = I.models.reduce((a, m) => a + m.tiles_done, 0), tot = I.tiles_total * I.models.length;
+  bEl('bInstInfo').textContent = `${done} / ${tot} model tiles finished · ${I.models.filter(m => m.mosaic).length} / ${I.models.length} mosaics`;
+  bEl('bModels').innerHTML = I.models.map(m => {
+    const pct = Math.round(100 * m.tiles_done / I.tiles_total);
+    const bar = m.area_share ? Object.entries(m.area_share).map(([c, v]) =>
+      `<div title="${esc(c)} ${(100 * v).toFixed(1)}%" style="width:${100 * v}%;background:${col[c] || '#888'}"></div>`).join('') : '';
+    return `<div class="bmodel ${m.key === B.model ? 'on' : ''}" data-k="${m.key}"><b>${esc(BNAMES[m.key] || m.key)}</b>
+      <span class="meta"> · ${m.mosaic ? 'mosaic ready' : `${m.tiles_done}/${I.tiles_total} tiles (${pct}%)`}
+      ${m.area_km2 ? ` · ${Math.round(m.area_km2).toLocaleString()} km²` : ''}${m.mean_max_probability ? ` · mean confidence ${m.mean_max_probability.toFixed(2)}` : ''}</span>
+      ${m.mosaic ? '' : `<div class="bar" style="margin-top:4px"><div style="width:${pct}%;background:var(--run)"></div></div>`}
+      ${bar ? `<div class="abar">${bar}</div>` : ''}
+      ${m.accuracy ? `<div class="meta" style="margin-top:3px">held-out OA <b>${(100 * m.accuracy.oa).toFixed(1)}%</b> · macro-F1
+        <b>${m.accuracy.macro_f1.toFixed(3)}</b> · n ${(m.accuracy.n || 0).toLocaleString()}${m.accuracy.tiles < m.accuracy.tiles_total ? ` · ${m.accuracy.tiles}/${m.accuracy.tiles_total} tiles` : ''}</div>` : ''}
+      ${m.files.length ? `<div class="meta" style="margin-top:3px">${m.files.map(f => `<code>${esc(f)}</code>`).join('<br>')}</div>` : ''}</div>`;
+  }).join('');
+  bEl('bModels').querySelectorAll('.bmodel').forEach(d => d.onclick = () => {
+    B.model = d.dataset.k; store.set('scc-bmodel', B.model); renderBasin(); drawBasin(true); });
+  const withAcc = I.models.filter(m => m.accuracy);
+  const f1 = v => v == null ? '–' : v.toFixed(2);
+  bEl('bAcc').innerHTML = withAcc.length ? `<table class="small"><tr><th></th>${withAcc.map(m => `<th>${esc(BNAMES[m.key] || m.key)}</th>`).join('')}</tr>
+    <tr><td><b>OA (%)</b></td>${withAcc.map(m => `<td><b>${(100 * m.accuracy.oa).toFixed(1)}</b></td>`).join('')}</tr>
+    <tr><td><b>macro-F1</b></td>${withAcc.map(m => `<td><b>${f1(m.accuracy.macro_f1)}</b></td>`).join('')}</tr>` +
+    B.data.legend.map(c => `<tr><td><span class="sw" style="background:${c.color}"></span> F1 ${esc(c.name)}</td>${withAcc.map(m =>
+      `<td>${f1(m.accuracy.f1[c.name])}</td>`).join('')}</tr>`).join('') +
+    `<tr><td>held-out pixels</td>${withAcc.map(m => `<td>${((m.accuracy.n || 0) / 1e6).toFixed(1)} M</td>`).join('')}</tr></table>`
+    : 'not computed yet (scripts/12d_basin_accuracy.py)';
+  const partial = withAcc.filter(m => m.accuracy.tiles < m.accuracy.tiles_total);
+  bEl('bAccNote').textContent = partial.length ? `(partial: ${partial[0].accuracy.tiles}/${partial[0].accuracy.tiles_total} tiles)` : '';
+  const withArea = I.models.filter(m => m.area_share);
+  bEl('bAreas').innerHTML = withArea.length ? `<table class="small"><tr><th>class</th>${withArea.map(m => `<th>${esc(BNAMES[m.key] || m.key)}</th>`).join('')}</tr>` +
+    B.data.legend.map(c => `<tr><td><span class="sw" style="background:${c.color}"></span> ${esc(c.name)}</td>${withArea.map(m =>
+      `<td>${m.area_share[c.name] != null ? (100 * m.area_share[c.name]).toFixed(1) : '–'}</td>`).join('')}</tr>`).join('') + '</table>'
+    : 'available when the mosaics are finished';
+}
+async function drawBasin(force) {
+  const I = (B.data?.instances || []).find(i => i.instance === B.inst); if (!I) return;
+  const m = I.models.find(x => x.key === B.model) || I.models[0];
+  const kind = document.querySelector('input[name=bkind]:checked').value;
+  bEl('bContLegend').style.display = kind === 'pmax' ? 'block' : 'none';
+  bEl('bLegend').style.display = kind === 'pmax' ? 'none' : 'grid';
+  if (!m.tiles_done) { if (B.layer) { bmap.removeLayer(B.layer); B.layer = null; } bEl('bNote').textContent = 'no tiles yet'; return; }
+  const key = `${B.inst}|${m.key}|${kind}|${m.mosaic ? 'm' : m.tiles_done}`;
+  if (!force && key === B.layerKey) return;
+  bEl('bNote').textContent = 'loading map…';
+  const ov = await fetch(`/api/basin/overlay/${encodeURIComponent(B.inst)}/${m.key}/${kind}`).then(r => r.json());
+  if (B.layer) bmap.removeLayer(B.layer);
+  B.layer = L.imageOverlay(`${ov.png}?v=${encodeURIComponent(key)}`, ov.bounds, { opacity: +bEl('bOpacity').value, interactive: false }).addTo(bmap);
+  B.layerKey = key;
+  if (!B.fitted) { bmap.fitBounds(ov.bounds); B.fitted = true; }
+  bEl('bNote').textContent = `${BNAMES[m.key] || m.key} · ${B.inst} · ${m.mosaic ? 'mosaic' : `${m.tiles_done}/${I.tiles_total} tiles`}`;
+}
+
+async function refreshExpE() {
+  const r0 = await fetch('/api/expE').catch(() => null);
+  if (!r0 || !r0.ok) { pEl('trE').textContent = 'Experiment E panel needs a dashboard restart (new server endpoint).'; return; }
+  const d = await r0.json();
+  const lab = { none: 'none (3D CNN)', greenup: 'green-up', peak: 'peak', senescence: 'senescence', all: 'all three' };
+  const f = (v, k = 3) => v == null ? '–' : (+v).toFixed(k);
+  const best = {};
+  d.rows.forEach(r => { if (r.test_f1 != null && (best[r.season] == null || r.test_f1 > best[r.season])) best[r.season] = r.test_f1; });
+  const body = d.rows.map(r => {
+    const st = r.status === 'running' ? `running${r.epoch ? ' · epoch ' + r.epoch + '/' + d.max_epochs : ''}${r.host ? ' · ' + esc(r.host) : ''}` : r.status;
+    const b = r.test_f1 != null && r.test_f1 === best[r.season] ? ' style="font-weight:600"' : '';
+    return `<tr${b}><td>${r.season}</td><td>${lab[r.variant] || r.variant}</td><td>${r.source}</td>
+      <td><span class="dot" style="background:${STATUS_COLOR[r.status] || '#9ca3af'}"></span> ${st}</td>
+      <td>${f(r.val_oa)}</td><td>${f(r.val_f1)}</td><td>${f(r.test_oa)}</td><td>${f(r.test_f1)}</td>
+      <td>${r.best_epoch != null ? r.best_epoch + ' / ' + r.epochs : '–'}</td><td>${r.minutes ? r.minutes.toFixed(1) : '–'}</td></tr>`;
+  }).join('');
+  pEl('trE').innerHTML = `<div class="meta">new runs ${d.done}/${d.total} trained · ${d.tested}/${d.rows.length} test-scored
+    · training subset ${Math.round(100 * d.train_fraction)} %</div>
+    <table><tr><th>season</th><th>DoY input</th><th>run</th><th>status</th><th>val OA</th><th>val macro-F1</th>
+    <th>test OA</th><th>test macro-F1</th><th>best / epochs</th><th>min</th></tr>${body}</table>
+    <div class="meta">bold: best test macro-F1 of the season (reported only; nothing is selected on test)</div>`;
+}
+
+let RES_STAMP = null;
+async function refreshResults() {
+  const r0 = await fetch('/api/results').catch(() => null);
+  if (!r0 || !r0.ok) { pEl('resA').textContent = 'Results tab needs a dashboard restart (new server endpoint).'; return; }
+  const d = await r0.json();
+  const stamp = JSON.stringify(d);
+  if (stamp === RES_STAMP) return;                       // unchanged: keep the page (and its scroll) as is
+  RES_STAMP = stamp;
+  const f3 = v => v == null ? '–' : (+v).toFixed(3);
+  const MN = { cnn1d: '1D CNN', cnn1d_lstm: '1D CNN-LSTM', cnn2d: '2D CNN', cnn3d: '3D CNN', cnn3d_doy: '3D CNN + DoY', random_forest: 'Random Forest' };
+  const S = ['cool', 'hot', 'wet'];
+  if (d.expA) {
+    const best = {}; S.forEach(s => best[s] = Math.max(...d.expA.filter(r => r.season === s).map(r => r.macro_f1)));
+    pEl('resA').innerHTML = `<table><tr><th>model</th>${S.map(s => `<th>${s}</th>`).join('')}</tr>` +
+      Object.keys(MN).map(m => `<tr><td>${MN[m]}</td>${S.map(s => { const r = d.expA.find(x => x.model === m && x.season === s);
+        return `<td${r && r.macro_f1 === best[s] ? ' style="font-weight:600"' : ''}>${r ? f3(r.overall_accuracy) + ' / ' + f3(r.macro_f1) : '–'}</td>`; }).join('')}</tr>`).join('') +
+      '</table><div class="meta">bold: best macro-F1 of the season</div>';
+  }
+  if (d.expE) {
+    const labs = [...new Set(d.expE.map(r => r.label))];
+    pEl('resE').innerHTML = `<table><tr><th>DoY input</th>${S.map(s => `<th>${s}</th>`).join('')}</tr>` +
+      labs.map(l => `<tr><td>${esc(l)}</td>${S.map(s => { const r = d.expE.find(x => x.label === l && x.season === s);
+        return `<td>${r ? f3(r.test_oa) + ' / ' + f3(r.test_macro_f1) : '–'}</td>`; }).join('')}</tr>`).join('') + '</table>';
+  } else pEl('resE').textContent = 'no Experiment E summary yet (scripts/18d_expE_figure.py)';
+  if (d.transfer) {
+    const FN = { raw: 'Raw time series', raw_doy: 'Raw + DoY', random_cnn3d: 'Random 3D CNN', cnn3d_doy_img: 'Frozen 3D CNN + DoY (image)', cnn3d_doy: 'Frozen 3D CNN + DoY' };
+    const ns = [...new Set(d.transfer.map(r => r.n_per_class))].sort((a, b) => a - b);
+    pEl('resT').innerHTML = S.map(s => `<b>${s}</b><table><tr><th>features</th>${ns.map(n => `<th>n = ${n}</th>`).join('')}</tr>` +
+      Object.keys(FN).map(f => `<tr><td>${FN[f]}</td>${ns.map(n => { const r = d.transfer.find(x => x.season === s && x.features === f && x.n_per_class === n);
+        return `<td>${r ? (100 * r.overall_accuracy_mean).toFixed(1) + ' ± ' + (100 * r.overall_accuracy_std).toFixed(1) : '–'}</td>`; }).join('')}</tr>`).join('') + '</table>').join('');
+  }
+  pEl('resFigs').innerHTML = Object.entries(d.figures).map(([sec, figs]) => `<div class="group"><h2>${esc(sec)} - figures</h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:10px">${figs.map(f => {
+      const u = '/api/results/fig/' + f.path + '?t=' + Math.round(f.mtime);
+      return `<figure style="margin:0" class="card"><a href="${u}" target="_blank"><img src="${u}" style="width:100%"></a>
+        <figcaption class="meta">${esc(f.caption)}</figcaption></figure>`; }).join('') || '<span class="meta">none on disk</span>'}</div></div>`).join('');
+}
+
+async function refresh() {
+  try {
+    await Promise.all([refreshPipeline(), refreshProgressTiles()]);
+    const tab = document.querySelector('.tab.active').dataset.view;
+    if (tab === 'splits') await refreshSplits();
+    if (tab === 'training') await Promise.all([refreshTraining(), refreshExpE()]);
+    if (tab === 'incview') await refreshIncTab();
+    if (tab === 'predview') await refreshPredictions();
+    if (tab === 'basinview') await refreshBasin();
+    if (tab === 'resview') await refreshResults();
+    document.getElementById('updated').textContent = 'updated ' + new Date().toLocaleTimeString();
+  } catch (e) { document.getElementById('updated').textContent = 'refresh failed: ' + e; }
+}
+const savedTab = store.get('scc-tab', 'mapview');
+document.querySelector(`.tab[data-view="${savedTab}"]`)?.click();
+initLive().then(() => { loadStatic(); refresh(); refreshSplits(); });
+setInterval(refresh, 5000);
+setInterval(loadStatic, 60000);
+</script>
+</body>
+</html>

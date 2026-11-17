@@ -1,0 +1,22 @@
+#!/bin/bash
+#BSUB -J basin_acc7
+#BSUB -n 1
+#BSUB -q s_medium
+#BSUB -M 1G
+#BSUB -R "rusage[mem=1G]"
+#BSUB -W 1:00
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/basin_acc7_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/basin_acc7_%J.err
+#BSUB -P R000
+# 7-class: accuracy of the whole-basin maps vs the reference labels (held-out val + test pixels inside the basin),
+# per instance x model, tile by tile (stage 12d) -> outputs/basin/<instance>/accuracy.json; also the 1/8 basin mask
+# used by the dashboard to clip the overlays.
+# Memory 1G: measured peak of this job (basin_acc7 138312, metrics from the confusion matrix) 412 MB x 1.5, rounded up.
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+export MPLBACKEND=Agg MLFLOW_DISABLE_AGENT_HINT=1
+cd $REPO
+python scripts/12d_basin_accuracy.py

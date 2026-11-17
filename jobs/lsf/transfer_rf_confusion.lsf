@@ -1,0 +1,21 @@
+#!/bin/bash
+#BSUB -J transfer_cm7
+#BSUB -n 1
+#BSUB -q s_short
+#BSUB -M 2G
+#BSUB -R "rusage[mem=2G]"
+#BSUB -W 0:30
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/transfer_cm7_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/transfer_cm7_%J.err
+#BSUB -P R000
+# 7-class stage 18b: confusion matrices of the transfer-learning RFs (cached features, no GPU, serial queue: 1 core).
+# Memory 2G: first run (job 168286, 12 refits, 1 core) peaked at 1.0 GB; --replot (figure only) needs far less.
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+export SCC_DATA_MODE=nas OMP_NUM_THREADS=1 MPLBACKEND=Agg
+cd $REPO
+python scripts/18b_transfer_rf_confusion.py --n-jobs 1 ${REPLOT:+--replot}
+echo "$(date) transfer RF confusion finished"

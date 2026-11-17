@@ -1,0 +1,30 @@
+#!/bin/bash
+#BSUB -J cleanup7
+#BSUB -n 1
+#BSUB -q s_medium
+#BSUB -M 4G
+#BSUB -R "rusage[mem=4G]"
+#BSUB -W 2:00
+#BSUB -o /work/cmcc/zt07026/scratch/cleanup7_%J.out
+#BSUB -e /work/cmcc/zt07026/scratch/cleanup7_%J.err
+#BSUB -P R000
+# 7-class sister project: clean restart for the stride-8 training set (user decision 2026-10-24).
+# Deletes every trained artefact, tracking store, dashboard source (progress, logs, predictions), the train samples,
+# candidates, caches and the scratch copies. KEEPS code, configs, symlinks, labels, spatial split, label reports,
+# LSF job scripts, the val/test sample files (+ .sha256) and the logs of the running dashboard / TensorBoard jobs.
+set -euo pipefail
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+cd $REPO
+[[ -d configs && -d src && -L .envs ]] || { echo "not the sister repo"; exit 1; }
+\rm -rf models/* data/mlruns outputs/incremental_analysis outputs/results outputs/tensorboard outputs/predictions \
+        outputs/diagnostics outputs/figures outputs/progress
+find outputs/logs -maxdepth 1 -type f -delete
+find outputs/logs/lsf -maxdepth 1 -type f ! -name 'dashboard_node.txt' ! -name 'tensorboard_node.txt' \
+     ! -name 'tensorboard_77081.*' -delete
+S=data/processed/samples
+\rm -rf $S/cache $S/candidates_*.parquet $S/*_train_* $S/*_meta.json $S/*_meta.json.sha256
+\rm -rf /work/cmcc/zt07026/scratch/thai_crop_model_7_class/*
+echo "--- kept samples:"; ls $S
+echo "--- outputs:"; find outputs -maxdepth 3 | sort
+echo "--- models: $(ls models | wc -l) entries; scratch: $(ls /work/cmcc/zt07026/scratch/thai_crop_model_7_class | wc -l) entries"
+echo "$(date) cleanup finished"

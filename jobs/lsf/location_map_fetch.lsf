@@ -1,0 +1,19 @@
+#!/bin/bash
+#BSUB -J locmap_fetch7
+#BSUB -n 1
+#BSUB -q s_download
+#BSUB -M 1G
+#BSUB -R "rusage[mem=1G]"
+#BSUB -W 0:30
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/locmap_fetch7_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/locmap_fetch7_%J.err
+#BSUB -P R000
+# Study-area location map (scripts/03d_location_map.py): downloads Esri World Imagery tiles (panel b zoom 10, inset zoom 5) - internet queue. Memory 1G: images < 50 MB.
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+export MPLBACKEND=Agg
+cd $REPO
+python scripts/03d_location_map.py --fetch-basemap

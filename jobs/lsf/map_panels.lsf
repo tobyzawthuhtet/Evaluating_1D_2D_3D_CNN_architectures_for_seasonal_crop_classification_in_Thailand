@@ -1,0 +1,19 @@
+#!/bin/bash
+#BSUB -J map_panels7
+#BSUB -n 1
+#BSUB -q s_short
+#BSUB -M 16G
+#BSUB -R "rusage[mem=16G]"
+#BSUB -W 0:30
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/map_panels7_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/map_panels7_%J.err
+#BSUB -P R000
+# 7-class project, stage 13 only: redraw the site map panels from the existing maps (no scores on the panels).
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+export MPLBACKEND=Agg
+cd $REPO
+python scripts/13_map_panels.py

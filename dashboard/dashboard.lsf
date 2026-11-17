@@ -1,0 +1,23 @@
+#!/bin/bash
+#BSUB -J thai_dashboard7
+#BSUB -n 1
+#BSUB -q s_long
+#BSUB -M 2G
+#BSUB -R "rusage[mem=2G]"
+#BSUB -W 24:00
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/dashboard_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/dashboard_%J.err
+#BSUB -P R000
+# 7-class sister project. Read-only Flask dashboard on a compute node (login nodes must not run servers).
+# The node name is written to outputs/logs/lsf/dashboard_node.txt; open it from your laptop with
+#   ssh -L 8767:<node>:8767 <your-user>@<JUNO login host>     then  http://localhost:8767
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+source $REPO/envs/activate_juno.sh
+export MLFLOW_DISABLE_AGENT_HINT=1
+echo "$(hostname) 8767 job $LSB_JOBID started $(date '+%F %T')" > $REPO/outputs/logs/lsf/dashboard_node.txt
+cd $REPO/dashboard
+DASHBOARD_PORT=8767 python app.py

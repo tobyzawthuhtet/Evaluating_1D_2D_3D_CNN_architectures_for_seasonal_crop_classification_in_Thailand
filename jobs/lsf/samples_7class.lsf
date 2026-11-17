@@ -1,0 +1,28 @@
+#!/bin/bash
+#BSUB -J samples7_s8
+#BSUB -n 16
+#BSUB -R "span[hosts=1]"
+#BSUB -q p_medium
+#BSUB -M 96G
+#BSUB -R "rusage[mem=96G]"
+#BSUB -W 4:00
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/samples7_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/samples7_%J.err
+#BSUB -P R000
+# 7-class sister project, sample stage: (08) patch anchors from the 7-class labels + the copied spatial split,
+# extraction of the 8x8xTx6 patches from the shared (symlinked, read-only) cubes; (08b) phenology / DoY inputs.
+# Writes data/processed/samples (sister) and /work/cmcc/zt07026/scratch/thai_crop_model_7_class/samples only.
+set -eo pipefail
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+source $REPO/envs/activate_juno.sh
+export MPLBACKEND=Agg PYTHONFAULTHANDLER=1
+cd $REPO
+# stride-8 restart (2026-10-24): TRAIN rebuilt from the full eligible pool with anchors >= 8 px apart
+# (sampling.train_min_spacing_px); the published val / test files are kept unchanged.
+python scripts/08_extract_samples.py --workers 16 --train-only
+python scripts/08b_extract_pheno_inputs.py --splits train
+echo "$(date) samples7 finished"

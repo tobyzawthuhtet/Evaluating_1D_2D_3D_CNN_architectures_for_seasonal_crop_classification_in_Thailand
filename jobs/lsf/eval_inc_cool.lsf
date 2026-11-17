@@ -1,0 +1,22 @@
+#!/bin/bash
+#BSUB -J eval_inc_cool7
+#BSUB -n 8
+#BSUB -R "span[hosts=1]"
+#BSUB -q g_long
+#BSUB -gpu "num=1"
+#BSUB -M 64G
+#BSUB -R "rusage[mem=64G]"
+#BSUB -W 12:00
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/eval_inc_cool7_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/eval_inc_cool7_%J.err
+#BSUB -P R000
+# 7-class stride-8: test evaluation (once) of every incremental-analysis run of the cool season; resumable.
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+source $REPO/envs/activate_juno.sh
+export SCC_DATA_MODE=nas MLFLOW_DISABLE_AGENT_HINT=1 OMP_NUM_THREADS=8 MPLBACKEND=Agg PYTHONFAULTHANDLER=1
+cd $REPO
+python scripts/11_evaluate.py --experiments INC --seasons cool

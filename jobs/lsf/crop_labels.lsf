@@ -1,0 +1,20 @@
+#!/bin/bash
+#BSUB -J crop_labels7
+#BSUB -n 1
+#BSUB -q s_medium
+#BSUB -M 3G
+#BSUB -R "rusage[mem=3G]"
+#BSUB -W 1:00
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/crop_labels7_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/crop_labels7_%J.err
+#BSUB -P R000
+# 7-class: survey crop labels of crop year 2022, detailed types vs re-aggregated classes, on OpenStreetMap (03c).
+# Memory 3G: measured peak of this job (crop_labels7 167453) 1.9 GB x 1.5.
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+export MPLBACKEND=Agg
+cd $REPO
+python scripts/03c_crop_label_map.py --year 2022

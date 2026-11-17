@@ -1,0 +1,23 @@
+#!/bin/bash
+#BSUB -J thai_verify_models_env
+#BSUB -n 8
+#BSUB -R "span[hosts=1]"
+#BSUB -q p_medium
+#BSUB -M 48G
+#BSUB -R "rusage[mem=48G]"
+#BSUB -W 2:00
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/verify_migration_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/verify_migration_%J.err
+#BSUB -P R000
+# Read-only integrity check of the moved project (scripts/verify_migration.py). CPU only.
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+source $REPO/envs/activate_juno.sh
+export LD_LIBRARY_PATH="$CONDA_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export MLFLOW_ALLOW_FILE_STORE=true OMP_NUM_THREADS=1 MPLBACKEND=Agg PYTHONDONTWRITEBYTECODE=1
+cd $REPO
+export MLFLOW_DISABLE_AGENT_HINT=1
+python scripts/verify_migration.py --workers 8 --only models

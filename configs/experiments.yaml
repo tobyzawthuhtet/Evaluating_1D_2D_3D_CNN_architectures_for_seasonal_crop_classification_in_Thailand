@@ -1,0 +1,135 @@
+# Study period. Confirmed 2026-10-12: crop years 2022 + 2023.
+# Season instances are named <season>_<end-year>.
+study:
+  crop_years: [2022, 2023]
+  season_instances: [cool_2022, hot_2022, wet_2022, cool_2023, hot_2023, wet_2023]
+
+spatial_split:
+  block_size_m: 5000              # PROVISIONAL; checked against variogram range in Phase 5
+  fractions: {train: 0.70, val: 0.15, test: 0.15}
+  buffer_px: 32                   # partition gap in px (320 m): field-scale label dependence decays by ~300 m (spatial_dependence.csv); >= patch size
+  assign_parcel_by: field_representative_point   # near-duplicate parcels (>= 50% overlap) form one field
+  field_link_min_overlap: 0.5
+  stratify_on_classes: true
+  n_search_iterations: 2000
+  seed: 42
+
+sampling:
+  patch_size: 8
+  stride: 1
+  # 7-class stride-8 restart (user decision 2026-10-24): TRAINING anchors >= 8 px apart (Chebyshev, all classes),
+  # drawn from the full eligible pool, so no two training patches share a pixel (experiment S: overlap drove the
+  # rising validation loss). Validation / test keep the complete stride-1 sets. Built with
+  # scripts/08_extract_samples.py --train-only. 0 = off.
+  train_min_spacing_px: 8
+  min_label_purity: 0.6           # majority-class fraction required in a patch (PROVISIONAL)
+  max_missing_fraction: 0.3       # superseded by the per-sensor limits below (kept for reference)
+  # Per-sensor limits on the fraction of missing values inside a patch (all weeks). S2 cloud gaps
+  # are normal and gap-filled; a single 0.3 limit removed 63 % (cool) / 99.9 % (wet) of patches
+  # (notebook 03). CONFIRMED 2026-10-13.
+  max_missing_fraction_s2: 0.9
+  max_missing_fraction_s1: 0.3
+  caps_apply_to: season_model     # max_samples_per_class is per pooled season model, split evenly over its instances
+  max_pixels_per_parcel: 50       # caps pseudo-replication from large parcels
+  max_samples_per_class:
+    train: 60000
+    val: 15000
+    test: 15000
+
+training:
+  optimizer: adamw                      # 2026-10-13: AdamW (decoupled weight decay) against overfitting
+  weight_decay: 1.0e-4
+  lr: 0.001
+  scheduler: reduce_on_plateau
+  batch_size: 64
+  max_epochs: 100
+  early_stopping_patience: 5            # 2026-10-13: was 10; best epochs were 3-5, later epochs only overfit
+  seeds: [42]                           # 2026-10-13: single seed 42 for the whole sweep (user decision); was [42, 123, 2026]
+  amp: true
+  class_weighting: true                 # (brief Part 14): inverse-frequency CE weights from TRAIN labels, mean 1,
+                                        # capped at class_weight_cap; run ids get _cw. ON for every run since the
+                                        # stride-8 restart (2026-10-24, user decision: Corn ~0.6k-6k vs 22k-60k)
+  class_weight_cap: 20.0
+  # Patch models (2D / 3D CNN): random dihedral augmentation of the 8x8 footprint (rot90 x flip, 8 variants)
+  # on every TRAINING batch. Field orientation carries no class information. Pixel models are unaffected.
+  augment: true
+  early_stopping_metric: val_macro_f1   # validation only; test never used for selection
+  pool_years: true                      # a season model trains on that season of all crop years (CONFIRMED 2026-10-13)
+  # Run reduction CONFIRMED 2026-10-13: Exp B every 2nd week (+ week 1 and full), seeds as above;
+  # Exp D every 2nd week (+ week 1 and full), 1 seed. Order of execution: A, E, C, B, D.
+  exp_b_stride: 2
+  exp_d_stride: 2
+  exp_d_seeds: [42]
+  exp_e_train_fraction: 0.25          # 2026-10-29: Experiment E on the INC settings (25 % subset, "reg" 3D CNN, <= 10 epochs); none/all = INC runs
+  experiment_order: [A, E, C, B, D]
+  # Incremental analysis (experiment INC, response surfaces): CONFIRMED 2026-10-14 - at most 10 epochs
+  # per run (early stopping with the same patience still applies; best epoch by validation macro-F1).
+  incremental_max_epochs: 10
+  # Week window CONFIRMED 2026-10-14: every 2nd week (+ week 1 and the full season):
+  # cool 1,2,4..18 (10) | hot 1,2,4..12,13 (8) | wet 1,2,4..22 (12) -> 1,080 runs.
+  incremental_week_stride: 2
+  # Training-set size CONFIRMED 2026-10-14 after the pilot (scripts/09b_subsample_pilot.py, 12 pairs:
+  # Spearman 0.993, mean -1.0 pp OA, 2.3x faster): stratified 25 % subset of the training samples
+  # (same class mix, every block; validation / test complete). Full-data runs (87) are kept as
+  # reference in outputs/incremental_analysis/full_data_reference/.
+  incremental_train_fraction: 0.25
+  # Every `preview_every` epochs (and at the stopping epoch) deep models predict fixed preview
+  # windows inside VALIDATION blocks and log a map figure + the validation confusion matrix,
+  # per-class metrics and per-sample validation predictions to MLflow (agroforestry_mapping pattern).
+  preview_every: 10
+  preview_windows: 3
+  preview_window_px: 128
+  # RF: hyper-parameters chosen once per season (seed 42, train subsample, selection on VALIDATION
+  # macro-F1), then every seed is trained on the full training set with the chosen setting.
+  rf_tuning_train_subsample: 120000
+  # sample regions for inference maps CONFIRMED 2026-10-13 (notebook 08 proposal)
+  sample_regions: [b002_005, b019_010, b005_009, b021_007]
+
+feature_sequence: [NDVI, EVI, SAVI, NDWI, VV, VH]
+
+manuscript_table_3_1:   # reference OA (not targets)
+  cnn1d_lstm: {cool: 0.66, hot: 0.56, wet: 0.63}
+  cnn2d:      {cool: 0.84, hot: 0.78, wet: 0.72}
+  cnn3d:      {cool: 0.73, hot: 0.47, wet: 0.72}
+  cnn3d_doy:  {cool: 0.85, hot: 0.57, wet: 0.69}
+  random_forest: {cool: 0.85, hot: 0.80, wet: 0.79}
+
+# Inference sample sites (brief Part 20), confirmed 2026-10-14: 4 sites of 15 km x 15 km (3 x 3 blocks),
+# selected by scripts/12a_select_sites.py (crop density with all four crops, one per province).
+# Predicted for every season instance with every Experiment A model (scripts/12_predict_regions.py).
+inference:
+  sites:
+    - {name: site_Suphanburi, block_row0: 20, block_col0: 11, size_blocks: 3}
+    - {name: site_Uthai_Thani, block_row0: 2, block_col0: 6, size_blocks: 3}
+    - {name: site_Kanchanaburi, block_row0: 18, block_col0: 8, size_blocks: 3}
+    - {name: site_Chainat, block_row0: 5, block_col0: 8, size_blocks: 3}
+  batch_size: 8192
+  metrics_on_partitions: [val, test]     # held-out pixels only
+
+# Early-season vs full-season site maps (2026-10-20, user decision: NO retraining - the existing incremental-analysis
+# models are mapped). Per season x model: the INC model with all 6 bands on the first t weeks, t = that model's earliest
+# week within 1 pp OA of its optimum on VALIDATION (scripts/16_earliness_analysis.py), against the INC model with all
+# 6 bands on the full season (same 25 % training subset, <= 10 epochs, so the pair is directly comparable).
+# Maps: scripts/12_predict_regions.py --experiment INC --early-season (keys <model>[_vreg]_inc_T<weeks>);
+# comparison: scripts/17_early_vs_full_maps.py
+# 7-class stride-8 values (2026-10-26) from outputs/incremental_analysis/subset_25pct/results/earliness/
+# earliness_overall_accuracy.csv, tolerance 1 pp, validation (replace the copied 8-class values).
+early_season:
+  # Rule (user decision 2026-10-27): earliest week whose VALIDATION OA reaches 75 % (fewest bands at that week);
+  # models that never reach 75 % use their validation optimum instead: wet random_forest.
+  # (Replaces the earlier rule: earliest week within 1 pp of the optimum.)
+  accuracy_threshold_pct: 75
+  weeks:
+    cool: {cnn1d: 10, cnn1d_lstm: 10, cnn2d: 6, cnn3d: 4, cnn3d_doy: 4, random_forest: 10}   # full 18
+    hot:  {cnn1d: 6, cnn1d_lstm: 6, cnn2d: 2, cnn3d: 2, cnn3d_doy: 2, random_forest: 6}   # full 13
+    wet:  {cnn1d: 22, cnn1d_lstm: 22, cnn2d: 8, cnn3d: 10, cnn3d_doy: 10, random_forest: 22}   # full 22
+  # band count of the same pair (6 = NDVI..VH, 5 = without VH, 4 = without VV, VH)
+  bands:
+    cool: {cnn1d: 5, cnn1d_lstm: 4, cnn2d: 5, cnn3d: 6, cnn3d_doy: 6, random_forest: 5}
+    hot:  {cnn1d: 5, cnn1d_lstm: 5, cnn2d: 6, cnn3d: 6, cnn3d_doy: 6, random_forest: 5}
+    wet:  {cnn1d: 6, cnn1d_lstm: 6, cnn2d: 6, cnn3d: 5, cnn3d_doy: 5, random_forest: 6}
+  # Early map = the optimal early pair (bands + weeks above). full_season_maps: also map the all-band full-season run
+  # for the early- vs full-season comparison (stage 17). User decision 2026-10-26: comparison on the 4 sites, all
+  # models, crop year 2023 only (instances below; scripts 12 --early-season / 17 / dashboard use them).
+  full_season_maps: true
+  instances: [cool_2023, hot_2023, wet_2023]

@@ -1,0 +1,21 @@
+#!/bin/bash
+#BSUB -J manuscript_docx7
+#BSUB -n 1
+#BSUB -q s_short
+#BSUB -M 2G
+#BSUB -R "rusage[mem=2G]"
+#BSUB -W 0:30
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/manuscript_docx7_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/manuscript_docx7_%J.err
+#BSUB -P R000
+# Word manuscript from manuscript/main.tex: figures downscaled (PIL), then node docx. Output name from DOCX_NAME
+# (default manuscript_draft_v3.docx) so earlier .docx files, possibly edited by hand, are never overwritten.
+# Memory 2G: job 223145 (same steps) peaked at 128 MB.
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+cd $REPO/manuscript/build
+python prepare_figures.py
+DOCX_NAME=${DOCX_NAME:-manuscript_draft_v3.docx} /users_home/cmcc/zt07026/.nvm/versions/node/v24.15.0/bin/node build_docx.js

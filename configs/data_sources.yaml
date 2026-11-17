@@ -1,0 +1,70 @@
+agricultural_vectors:
+  path: data/raw/agricultural_vectors/clipped_OAE_training_data_qgis.shp
+  # Symlink to /work/cmcc/zt07026/thai_crop_data/label_data_information (read-only source; was <ARCHIVE_ROOT_B>/toby/... on odc-dev-04).
+  # The DBF declares ISO-8859-1; Thai-script columns (a_name, t_name, type_name)
+  # were already lost as literal '?' in the export, English columns are intact.
+  encoding: utf-8
+  provider: Thailand Office of Agricultural Economics (OAE) parcel survey (inferred from file name)
+
+esri_landcover:
+  product: Esri | Impact Observatory 10m Annual Land Use Land Cover (9-class) v02
+  stac_api: https://planetarycomputer.microsoft.com/api/stac/v1
+  collection: io-lulc-annual-v02
+  asset: data
+  license: CC-BY-4.0
+  available_years: [2017, 2018, 2019, 2020, 2021, 2022, 2023]
+  native_crs: EPSG:32647     # supercell 47P
+  resolution: 10.0
+  # Verified from the collection's `classification:classes` summary (2026-10-12).
+  classes:
+    0: No Data
+    1: Water
+    2: Trees
+    4: Flooded vegetation
+    5: Crops
+    7: Built area
+    8: Bare ground
+    9: Snow/ice
+    10: Clouds
+    11: Rangeland
+  nodata: 0
+
+sentinel2:
+  source: nas            # nas | planetary_computer
+  nas:
+    catalogue_api: http://<NAS_HOST>:<PORT>/api/v1   # /sentinel2/retrieve (works)
+    roots: [<ARCHIVE_ROOT_A>/sentinel2/tiles, <ARCHIVE_ROOT_B>/sentinel2/tiles]  # fs7: 2018-2025, fs2: 2025-2026
+    product_level: MSIL2A
+  planetary_computer:
+    collection: sentinel-2-l2a
+  bands_10m: [B02, B03, B04, B08]
+  bands_20m: [B8A, B11, SCL]
+  reflectance_scale: 10000.0
+  # Processing baseline >= N0400 (from 2022-01-25) carries BOA_ADD_OFFSET = -1000.
+  boa_offset_cutover_baseline: 400
+  boa_offset: -1000
+  raw_nodata_dn: 0
+  max_scene_cloud_pct: 90     # scene-level prefilter only; pixel masking uses SCL
+
+sentinel1:
+  source: nas
+  nas:
+    # FastSARpreprocessedV1 (SNAP): Apply-Orbit-File -> ThermalNoiseRemoval ->
+    # Calibration (sigma0, linear, outputImageScaleInDb=False) -> Refined Lee ->
+    # Range-Doppler Terrain-Correction (GLO-30 DEM, WGS84(DD), ~10 m).
+    # NO terrain flattening. Verified in <ARCHIVE_ROOT_A>/sentinel1/code/preprocessing/sentinel1Preprocessing.py
+    roots:
+      2019: <ARCHIVE_ROOT_A>/sentinel1/FastSARpreprocessedV1/2019
+      2020: <ARCHIVE_ROOT_A>/sentinel1/FastSARpreprocessedV1/2020
+      2021: <ARCHIVE_ROOT_A>/sentinel1/FastSARpreprocessedV1/2021
+      2022: <ARCHIVE_ROOT_A>/sentinel1/FastSARpreprocessedV1/2022
+      2023: <ARCHIVE_ROOT_A>/sentinel1/FastSARpreprocessedV1/2023
+      2024: <ARCHIVE_ROOT_A>/sentinel1/FastSARpreprocessedV1/2024
+    alt_roots: ["<ARCHIVE_ROOT_C>/sentinel1/FastSARpreprocessedV1/{year}/THAILAND"]
+    catalogue_api: http://<NAS_HOST>:<PORT>/api/v1   # /sentinel1/retrieve (HTTP 500 on 2026-10-12)
+  # SNAP sourceBands = "Intensity_VH,Intensity_VV"  =>  band 1 = VH, band 2 = VV.
+  # NOTE: the sugarcane reference extractor labels band 1 as VV - that is incorrect.
+  band_order: [VH, VV]
+  units: linear_sigma0
+  raw_nodata: 0.0           # no GDAL nodata tag; exact 0.0 marks outside-swath
+  db_floor_linear: 1.0e-5   # -50 dB; values <= 0 are nodata, never clipped into dB

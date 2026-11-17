@@ -1,0 +1,21 @@
+#!/bin/bash
+#BSUB -J perf_figs7
+#BSUB -n 1
+#BSUB -q s_short
+#BSUB -M 8G
+#BSUB -R "rusage[mem=8G]"
+#BSUB -W 0:30
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/perf_figs7_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/perf_figs7_%J.err
+#BSUB -P R000
+# 7-class stride-8: Experiment A test-performance table + figures (stage 15) and the dual-axis training curves (15b)
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+export MLFLOW_DISABLE_AGENT_HINT=1 MPLBACKEND=Agg
+cd $REPO
+python scripts/15_performance_figures.py
+python scripts/15b_training_curves_figure.py
+echo "$(date) performance figures finished"

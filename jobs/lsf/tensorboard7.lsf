@@ -1,0 +1,24 @@
+#!/bin/bash
+#BSUB -J tensorboard7
+#BSUB -n 1
+#BSUB -q s_long
+#BSUB -M 8G
+#BSUB -R "rusage[mem=8G]"
+#BSUB -W 24:00
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/tensorboard_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/tensorboard_%J.err
+#BSUB -P R000
+# 7-class sister project. Read-only TensorBoard on a compute node (login nodes must not run servers).
+# Experiment A + incremental analysis (25 % subset); new runs are picked up while training continues.
+# The node name is written to outputs/logs/lsf/tensorboard_node.txt; open it from your laptop with
+#   ssh -L 6007:<node>:6007 <your-user>@<JUNO login host>     then  http://localhost:6007
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+PORT=6007
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+echo "$(hostname) $PORT job $LSB_JOBID started $(date '+%F %T')" > $REPO/outputs/logs/lsf/tensorboard_node.txt
+cd $REPO
+tensorboard --logdir_spec "expA:outputs/tensorboard/scc_expA,inc25:outputs/incremental_analysis/subset_25pct/tensorboard" \
+  --host 0.0.0.0 --port $PORT --reload_interval 120 --samples_per_plugin images=20

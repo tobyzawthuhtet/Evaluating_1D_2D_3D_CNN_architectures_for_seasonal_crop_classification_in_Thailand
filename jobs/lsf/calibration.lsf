@@ -1,0 +1,23 @@
+#!/bin/bash
+#BSUB -J calib7
+#BSUB -n 4
+#BSUB -R "span[hosts=1]"
+#BSUB -q g_long
+#BSUB -gpu "num=1"
+#BSUB -M 64G
+#BSUB -R "rusage[mem=64G]"
+#BSUB -W 4:00
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/calib_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/calib_%J.err
+#BSUB -P R000
+# Stage 20: post-hoc temperature scaling of the Experiment A neural networks (T fitted on VALIDATION, test only
+# reported). Evaluation only - no training; writes outputs/diagnostics/calibration/.
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+source $REPO/envs/activate_juno.sh
+export MPLBACKEND=Agg OMP_NUM_THREADS=4 MLFLOW_DISABLE_AGENT_HINT=1 PYTHONFAULTHANDLER=1
+cd $REPO
+python scripts/20_temperature_scaling.py

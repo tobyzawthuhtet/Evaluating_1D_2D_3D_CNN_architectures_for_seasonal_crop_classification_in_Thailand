@@ -1,0 +1,30 @@
+#!/bin/bash
+#BSUB -J basin7_catchupB
+#BSUB -n 16
+#BSUB -R "span[hosts=1]"
+#BSUB -q g_medium
+#BSUB -gpu "num=1:mode=shared:j_exclusive=yes"
+#BSUB -M 24G
+#BSUB -R "rusage[mem=24G]"
+#BSUB -W 6:00
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/basin7_catchupB_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/basin7_catchupB_%J.err
+#BSUB -P R000
+# 7-class basin maps, catch-up of chain B (wet_2023): finishes tiles of a job stopped at its run limit, redoes the mosaics (exits quickly if all done).
+# Memory 24G: measured peak of this job type (basin wet 2023, job 129361, 2 processes) 15.4 GB x 1.5.
+# All 6 Experiment A models; 81 tiles of 15 km; 2 processes share the GPU (tile locks, resumable).
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+source $REPO/envs/activate_juno.sh
+export MLFLOW_DISABLE_AGENT_HINT=1 MPLBACKEND=Agg OMP_NUM_THREADS=8 PYTHONFAULTHANDLER=1
+cd $REPO
+nvidia-smi -L
+M="cnn1d cnn1d_lstm cnn2d cnn3d cnn3d_doy random_forest"
+python scripts/12c_predict_basin.py --seasons wet --years 2023 --models $M &
+sleep 30
+python scripts/12c_predict_basin.py --seasons wet --years 2023 --models $M &
+wait
+python scripts/12c_predict_basin.py --seasons wet --years 2023 --models $M --mosaic

@@ -1,0 +1,24 @@
+#!/bin/bash
+#BSUB -J basin_cmp7
+#BSUB -n 1
+#BSUB -q s_medium
+#BSUB -M 4G
+#BSUB -R "rusage[mem=4G]"
+#BSUB -W 1:00
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/basin_cmp7_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/basin_cmp7_%J.err
+#BSUB -P R000
+# 7-class: whole-basin comparison figures (satellite | reference | 6 models) on Esri World Imagery (stage 13c).
+# Basemap: downloaded once on s_download (2026-10-27, job 138127) and cached in outputs/basin/basemap_esri_z11.tif;
+# a missing basemap needs --fetch-basemap on s_download.
+# Memory 4G: 2 figures in one process peaked at 2.7 GB (138304), 3 figures hit 4 GB (138350, killed); one figure
+# per process now -> peak <= 2.7 GB, x 1.5.
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+export MPLBACKEND=Agg
+cd $REPO
+# one process per instance: memory accumulates across figures within a process (2 figures 2.7 GB, 3 figures > 4 GB)
+for i in ${INSTANCES:-cool_2023 hot_2023 wet_2023}; do python scripts/13c_basin_comparison.py --instances $i; done

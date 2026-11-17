@@ -1,0 +1,27 @@
+#!/bin/bash
+#BSUB -J figs_prof_tr7
+#BSUB -n 6
+#BSUB -R "span[hosts=1]"
+#BSUB -q p_short
+#BSUB -M 7G
+#BSUB -R "rusage[mem=7G]"
+#BSUB -W 2:00
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/figs_prof_tr7_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/figs_prof_tr7_%J.err
+#BSUB -P R000
+# 1) seasonal profile figures, 7-class names + final palette (scripts/eda_timeseries.py: 6 instances in parallel, samples
+#    the cubes again); 2) transfer-learning confusion grid redrawn from confusion.json (18b --replot, no refits);
+# 3) Word manuscript rebuilt as manuscript_draft_v2.docx (the earlier .docx is left untouched).
+# Memory 7G: job 287485 peaked at 4.8 GB (6 profile workers).
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+export SCC_DATA_MODE=nas MPLBACKEND=Agg OMP_NUM_THREADS=1
+cd $REPO
+python scripts/eda_timeseries.py
+python scripts/18b_transfer_rf_confusion.py --replot
+cd manuscript/build
+python prepare_figures.py
+DOCX_NAME=manuscript_draft_v2.docx /users_home/cmcc/zt07026/.nvm/versions/node/v24.15.0/bin/node build_docx.js

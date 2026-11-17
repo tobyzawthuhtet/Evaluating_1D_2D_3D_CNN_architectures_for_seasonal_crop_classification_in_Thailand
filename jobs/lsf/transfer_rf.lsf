@@ -1,0 +1,28 @@
+#!/bin/bash
+#BSUB -J transfer_rf7
+#BSUB -n 16
+#BSUB -R "span[hosts=1]"
+#BSUB -q g_medium
+#BSUB -gpu "num=1"
+#BSUB -M 4G
+#BSUB -R "rusage[mem=4G]"
+#BSUB -W 6:00
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/transfer_rf7_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/transfer_rf7_%J.err
+#BSUB -P R000
+# 7-class transfer learning (stage 18): frozen Experiment A 3D CNN + DoY encoder + Random Forest on n samples per
+# class from the VALIDATION blocks, evaluated on all TEST samples; controls raw, raw + DoY, random 3D CNN.
+# Smoke test first (own folder), then the full run (resumable). GPU only for the feature extraction.
+# Memory 16G: first run of this job type in the 7-class project (val/test patch arrays + features, ~8-10 GB expected).
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+source $REPO/envs/activate_juno.sh
+export SCC_DATA_MODE=nas MLFLOW_DISABLE_AGENT_HINT=1 OMP_NUM_THREADS=16 MPLBACKEND=Agg PYTHONFAULTHANDLER=1
+cd $REPO
+nvidia-smi -L
+python scripts/18_transfer_rf.py --seasons hot --sizes 25 100 --draws 1 --trees 100 --out outputs/transfer_rf_smoketest
+python scripts/18_transfer_rf.py
+echo "$(date) transfer RF finished"

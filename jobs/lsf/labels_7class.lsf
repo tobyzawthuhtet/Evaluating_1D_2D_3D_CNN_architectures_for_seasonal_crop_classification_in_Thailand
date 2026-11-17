@@ -1,0 +1,33 @@
+#!/bin/bash
+#BSUB -J labels7
+#BSUB -n 16
+#BSUB -R "span[hosts=1]"
+#BSUB -q p_short
+#BSUB -M 64G
+#BSUB -R "rusage[mem=64G]"
+#BSUB -W 1:00
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/labels7_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/labels7_%J.err
+#BSUB -P R000
+# 7-class sister project, label stage: (03a) remap class_code of the copied reference parcels (minor corn -> Corn,
+# Unknown Crops dropped; uid / geometry untouched), then (03) rasterise + fuse with ESRI for the 6 season instances
+# -> data/interim/harmonized_labels (sister only). Reads the symlinked ESRI rasters; writes nothing in the 8-class project.
+set -eo pipefail
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+source /etc/profile.d/modules.sh
+module load anaconda/3-2023.09
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate $REPO/.envs/seasonal_crop
+source $REPO/envs/activate_juno.sh
+# 1 thread per worker, faulthandler on, small test window first.
+export MPLBACKEND=Agg OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 GDAL_NUM_THREADS=1 PYTHONFAULTHANDLER=1
+cd $REPO
+# 03a already applied by job 67548 (3,242 records remapped)
+TW="--instances cool_2022 --test-window 640000 1640000 2048"
+# fix: scripts/03 imports rasterio before pyarrow (heap corruption otherwise; jobs 67548-67683)
+\rm -rf data/interim/harmonized_labels_test
+python scripts/03_harmonize_labels.py $TW --workers 16
+echo "TEST workers=16 OK"
+\rm -rf data/interim/harmonized_labels_test data/interim/harmonized_labels/cool_2022
+python scripts/03_harmonize_labels.py --workers 16
+echo "$(date) labels7 finished"

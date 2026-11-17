@@ -1,0 +1,60 @@
+# Project-wide settings. Paths are relative to the project root unless absolute.
+project:
+  name: seasonal_crop_classification
+  description: >
+    Reproduction of seasonal crop classification in the Tha Chin River Basin
+    (1D CNN / 1D CNN-LSTM / 2D CNN / 3D CNN / 3D CNN + DoY / Random Forest)
+    with spatially independent evaluation.
+  random_seed: 42
+  timezone: UTC            # all time coordinates are tz-aware UTC dates (date-level precision)
+
+paths:
+  raw: data/raw
+  interim: data/interim
+  processed: data/processed
+  outputs: outputs
+  logs: outputs/logs
+  diagnostics: outputs/diagnostics
+  reports: outputs/reports
+  figures: outputs/figures
+
+# Common analysis grid. Every raster product (labels, ESRI, S1, S2, cubes) is
+# snapped to this grid. EPSG:32647 (WGS84 / UTM 47N) is the native CRS of both
+# the ESRI io-lulc-annual-v02 47P tile and the Sentinel-2 47P MGRS tiles, so
+# neither needs resampling - only S1 (delivered in EPSG:4326) is reprojected.
+grid:
+  crs: EPSG:32647
+  resolution: 10.0
+  # Grid origin is snapped to a multiple of `resolution` so it coincides with
+  # both the ESRI grid (origin 169260, 1771250) and the S2 tile grids.
+  snap: 10.0
+  tile_size: 4096          # processing window (pixels) for chunked raster work
+
+# Area of interest. `source` selects how the working AOI is built.
+#   vector_extent : bbox of the agricultural reference vectors (preliminary)
+#   vector_hull   : buffered convex hull of the reference vectors
+#   surveyed_region: filled outline of the parcel coverage (confirmed 2026-10-12)
+#   file          : user-supplied boundary (e.g. authoritative Tha Chin basin)
+aoi:
+  source: surveyed_region
+  file: null                # set to a vector path when source == file
+  buffer_m: 1000            # outward buffer applied to vector-derived AOIs
+  cell_m: 1000              # surveyed_region occupancy cell
+  closing_cells: 3
+  min_component_cells: 25
+  provinces:                # provinces named in the manuscript (for reporting)
+    - Uthai Thani
+    - Chai Nat
+    - Suphan Buri
+    - Ang Thong
+    - Kanchanaburi
+    - Nakhon Pathom
+    - Samut Sakhon
+
+compute:
+  n_workers: 16
+  # Large arrays (sample patches, processed caches) are written on LOCAL disk first, then
+  # published to the NAS with a SHA-256 check: random writes to big files on the NFS mounts
+  # corrupted data 3 times on 2026-10-12/13. Training reads the local copies.
+  local_scratch: /work/cmcc/zt07026/scratch/thai_crop_model_7_class   # 7-class sister project; JUNO (was /home/zawthu/scc_local on odc-dev-04); override with SCC_LOCAL_SCRATCH
+  gdal_cache_mb: 1024
