@@ -1,0 +1,15 @@
+#!/bin/bash
+#BSUB -J repo_figures7
+#BSUB -n 1
+#BSUB -q s_short
+#BSUB -M 256M
+#BSUB -R "rusage[mem=256M]"
+#BSUB -W 0:30
+#BSUB -o /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/repo_figures7_%J.out
+#BSUB -e /work/cmcc/zt07026/thai_crop_model_7_class/outputs/logs/lsf/repo_figures7_%J.err
+#BSUB -P R000
+# README figures for the GitHub repository: 35 figures downscaled to <= 2400 px JPEG (PIL) into docs/figures/.
+# Memory 256M: measured peak 152 MB (job 282571, 34 figures).
+REPO=/work/cmcc/zt07026/thai_crop_model_7_class
+GH=/work/cmcc/zt07026/github_export/Evaluating_1D_2D_3D_CNN_architectures_for_seasonal_crop_classification_in_Thailand
+$REPO/.envs/seasonal_crop/bin/python $GH/scripts/export_repo_figures.py --project $REPO

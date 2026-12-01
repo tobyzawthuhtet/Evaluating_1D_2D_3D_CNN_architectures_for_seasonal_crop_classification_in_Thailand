@@ -55,6 +55,76 @@ map-level accuracy, and frozen-encoder transfer learning (3D CNN + DoY features 
 6. **Evaluation** - OA, per-class precision / recall / F1, macro-F1, confusion matrices on the test blocks;
    map accuracy on held-out pixels with natural class proportions.
 
+## Figures
+
+### Methodology overview
+
+<img src="docs/figures/00_methodology_overview.jpg" alt="Methodology overview: data and preparation, sampling and modelling, evaluation">
+
+Detailed workflow: [method flow chart](docs/figures/01_method_flowchart.jpg).
+
+### 1. Data and preparation
+
+| Study area and satellite coverage | Crop reference labels (2022) |
+|---|---|
+| <img src="docs/figures/10_location_map.jpg" alt="Location map"> | <img src="docs/figures/11_crop_labels_2022.jpg" alt="Crop labels 2022"> |
+| **Label harmonisation (7 classes, wet 2023)** | **Seasonal profiles (2023, gap-filled and smoothed)** |
+| <img src="docs/figures/12_label_harmonisation_wet_2023.jpg" alt="Label harmonisation"> | <img src="docs/figures/13_seasonal_profiles_2023.jpg" alt="Seasonal profiles"> |
+| **Weekly data cube (wet 2023)** | **Spatial split (5 km blocks: train / val / test)** |
+| <img src="docs/figures/14_data_cube_wet_2023.jpg" alt="Data cube"> | <img src="docs/figures/15_spatial_split.jpg" alt="Spatial split"> |
+
+### 2. Sampling and modelling
+
+| Training curves (Experiment A) | Day-of-year inputs of the 3D CNN (Experiment E) |
+|---|---|
+| <img src="docs/figures/20_training_curves_expA.jpg" alt="Training curves"> | <img src="docs/figures/21_expE_doy_inputs.jpg" alt="Experiment E"> |
+
+### 3. Evaluation
+
+| Test overall accuracy | Class-wise F1 |
+|---|---|
+| <img src="docs/figures/30_test_oa_by_season.jpg" alt="Test OA by season"> | <img src="docs/figures/31_classwise_f1.jpg" alt="Class-wise F1"> |
+| **2D vs 3D CNN** | **Earliness (incremental analysis)** |
+| <img src="docs/figures/33_2d_vs_3d.jpg" alt="2D vs 3D"> | <img src="docs/figures/36_earliness_curves.jpg" alt="Earliness curves"> |
+
+Confusion matrices (test blocks, Experiment A):
+
+<img src="docs/figures/32_confusion_matrices_expA.jpg" alt="Confusion matrices">
+
+Incremental analysis - validation OA over number of features x number of weeks (cool / hot / wet;
+1,080 models on a 25 % training subset):
+
+<p><img src="docs/figures/34_incremental_surface_cool.jpg" alt="Surface cool" width="32%"> <img src="docs/figures/34_incremental_surface_hot.jpg" alt="Surface hot" width="32%"> <img src="docs/figures/34_incremental_surface_wet.jpg" alt="Surface wet" width="32%"></p>
+<p><img src="docs/figures/35_incremental_heatmap_cool.jpg" alt="Heatmap cool" width="32%"> <img src="docs/figures/35_incremental_heatmap_hot.jpg" alt="Heatmap hot" width="32%"> <img src="docs/figures/35_incremental_heatmap_wet.jpg" alt="Heatmap wet" width="32%"></p>
+
+Transfer learning (frozen 3D CNN + DoY encoder + Random Forest with n labelled samples per class):
+
+| Test OA vs samples per class | Confusion matrices |
+|---|---|
+| <img src="docs/figures/37_transfer_learning_curve.jpg" alt="Transfer learning curve"> | <img src="docs/figures/38_transfer_confusion_matrices.jpg" alt="Transfer confusion matrices"> |
+
+### 4. Predictions
+
+Basin-wide 2023 maps - cool, hot, wet season:
+
+<p><img src="docs/figures/40_basin_cool_2023.jpg" alt="Basin cool 2023" width="32%"> <img src="docs/figures/40_basin_hot_2023.jpg" alt="Basin hot 2023" width="32%"> <img src="docs/figures/40_basin_wet_2023.jpg" alt="Basin wet 2023" width="32%"></p>
+
+2D CNN vs 3D CNN + DoY (2023):
+
+<p><img src="docs/figures/41_basin_2d_vs_3ddoy_cool_2023.jpg" alt="2D vs 3D+DoY cool" width="32%"> <img src="docs/figures/41_basin_2d_vs_3ddoy_hot_2023.jpg" alt="2D vs 3D+DoY hot" width="32%"> <img src="docs/figures/41_basin_2d_vs_3ddoy_wet_2023.jpg" alt="2D vs 3D+DoY wet" width="32%"></p>
+
+All models at the Suphanburi site:
+
+<img src="docs/figures/42_site_Suphanburi_all_models.jpg" alt="Suphanburi site, all models">
+
+Early- vs full-season maps (Suphanburi, 2023) and summary:
+
+<p><img src="docs/figures/43_early_vs_full_cool_2023_Suphanburi.jpg" alt="Early vs full cool" width="32%"> <img src="docs/figures/43_early_vs_full_hot_2023_Suphanburi.jpg" alt="Early vs full hot" width="32%"> <img src="docs/figures/43_early_vs_full_wet_2023_Suphanburi.jpg" alt="Early vs full wet" width="32%"></p>
+
+<img src="docs/figures/44_early_vs_full_summary.jpg" alt="Early vs full summary">
+
+Figures are downscaled copies (<= 2400 px JPEG) written by `scripts/export_repo_figures.py`.
+
 ## Repository layout
 
 ```
